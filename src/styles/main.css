@@ -976,6 +976,10 @@ dialog p {
   justify-content: flex-end;
   border-radius: 10px;
 }
+.listen:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
 .listen svg {
   background: var(--panel);
   color: var(--accent);

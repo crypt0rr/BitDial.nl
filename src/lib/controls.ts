@@ -138,6 +138,7 @@ for (const el of document.querySelectorAll("article")) {
     audio.src = get("code", el).textContent;
     audio.play().catch(fail);
   };
+  button.disabled = false;
 }
 
 get("#help").onclick = () => get<HTMLDialogElement>("dialog").showModal();

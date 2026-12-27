@@ -86,8 +86,20 @@ test("filtered results lead to a usable standalone station page", async ({ page,
   await page.goto(`/?q=${encodeURIComponent(entry.station.name)}`);
   await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", `${site}/`);
   const selector = `article[data-id="${entry.stream.id}"]`;
-  await page.locator(`${selector} .station-link`).click();
-  await expect(page.locator("h1")).toHaveText(entry.station.name);
+  // Hold station scripts until the static page has rendered.
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/_astro/*.js", async (route) => {
+    await gate.promise;
+    await route.fallback();
+  });
+  await page.locator(`${selector} .station-link`).click({ noWaitAfter: true });
+  try {
+    await expect(page.locator("h1")).toHaveText(entry.station.name);
+    await expect(page.locator(`${selector} .listen`)).toBeDisabled();
+  } finally {
+    gate.resolve();
+  }
+  await expect(page.locator(`${selector} .listen`)).toBeEnabled();
   await expect(page.locator(`${selector} .details`)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.locator(`${selector} .listen`).click();
