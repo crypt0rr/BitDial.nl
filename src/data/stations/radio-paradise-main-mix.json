@@ -8,7 +8,7 @@
   "streams": [
     {
       "id": "radio-paradise-main-mix-flac",
-      "url": "https://stream.radioparadise.com/flac",
+      "url": "https://stream.radioparadise.com/flacm",
       "codec": "FLAC",
       "bitDepth": 16,
       "sampleRate": 44100,
@@ -19,7 +19,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-26"
+        "verified": "2026-12-27"
       },
       "status": "published",
       "container": "Ogg"
