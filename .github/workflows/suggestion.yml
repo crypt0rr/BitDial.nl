@@ -42,7 +42,7 @@ jobs:
           WRANGLER_SEND_METRICS: "false"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: patch
-        if: steps.suggestion.outputs.path && vars.MONITOR_APP_ID == ''
+        if: steps.suggestion.outputs.path && vars.MONITOR_APP_CLIENT_ID == ''
         with:
           name: station-suggestion
           path: ${{ runner.temp }}/station.patch
@@ -50,7 +50,7 @@ jobs:
           if-no-files-found: error
   propose:
     needs: check
-    if: needs.check.result == 'success' && needs.check.outputs.path && vars.MONITOR_APP_ID != ''
+    if: needs.check.result == 'success' && needs.check.outputs.path && vars.MONITOR_APP_CLIENT_ID != ''
     concurrency: bitdial-suggestion-${{ github.event.issue.number }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app
         with:
-          app-id: ${{ vars.MONITOR_APP_ID }}
+          client-id: ${{ vars.MONITOR_APP_CLIENT_ID }}
           private-key: ${{ secrets.MONITOR_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write

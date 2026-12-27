@@ -42,7 +42,7 @@ The site can deploy without this App. Configure it for automatic review PRs from
 
 1. [Register a GitHub App](https://github.com/settings/apps/new) under the repository owner's account. Choose a unique name, use the repository URL as the homepage, leave callback URLs blank, deselect **Active** under Webhook and choose **Only on this account**. [Registration guide](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
 2. Under **Repository permissions**, grant **Contents** and **Pull requests** each **Read and write**. Leave other optional permissions off. Create the App, then [install it](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app) with **Install App → Only select repositories → BitDial.nl**.
-3. On the App's **General** page, copy the numeric **App ID** into the [repository variable](https://github.com/crypt0rr/BitDial.nl/settings/variables/actions) `MONITOR_APP_ID`. Under **Private keys**, [generate a private key](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps). Save the complete PEM text with its header, footer and line breaks in the [repository secret](https://github.com/crypt0rr/BitDial.nl/settings/secrets/actions) `MONITOR_APP_PRIVATE_KEY`.
+3. On the App's **General** page, copy the **Client ID** into the [repository variable](https://github.com/crypt0rr/BitDial.nl/settings/variables/actions) `MONITOR_APP_CLIENT_ID`. Under **Private keys**, [generate a private key](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps). Save the complete PEM text with its header, footer and line breaks in the [repository secret](https://github.com/crypt0rr/BitDial.nl/settings/secrets/actions) `MONITOR_APP_PRIVATE_KEY`.
 4. Keep the default Actions token read-only. The workflows request issue permissions per job and use the [App installation token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) to open PRs that trigger normal CI. No automatic approval or merge is needed.
 
 ## Enable automation
@@ -66,7 +66,7 @@ Enable Issues. GitHub makes [issue templates](https://docs.github.com/en/communi
 
 If the issue changes or `main` moves during validation, review the latest suggestion and remove and reapply the label. Closed or unlabeled issues are skipped. A recheck links to any existing open suggestion PR for that issue and preserves reviewer edits. To regenerate from a revised submission, close the old PR first and reapply the label.
 
-With `MONITOR_APP_ID` unset, the checker offers a downloadable patch for 14 days. A configured App with missing credentials reports an error in the workflow.
+With `MONITOR_APP_CLIENT_ID` unset, the checker offers a downloadable patch for 14 days. A configured App with missing credentials reports an error in the workflow.
 
 New stations start with unknown editorial fields. Replacements retain the stream ID, other variants and station details. The check refreshes format and redirect evidence and resets bitrate to variable. The issue's free-form details stay out of generated changes. Additional variants, restricted streams and unsupported formats need a manual decision.
 
