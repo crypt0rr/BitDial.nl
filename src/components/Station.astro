@@ -63,7 +63,13 @@ const details = [
       <div class="artwork">
         <Cover id={s.id} />
         {s.url.startsWith("https:") && !s.redirectsToHttp && (
-          <button type="button" class="listen js" aria-label={"Play " + station.name} title="Play in browser">
+          <button
+            disabled
+            type="button"
+            class="listen js"
+            aria-label={"Play " + station.name}
+            title="Play in browser"
+          >
             <Play size={13} fill="currentColor" />
             <Square size={13} fill="currentColor" />
           </button>
