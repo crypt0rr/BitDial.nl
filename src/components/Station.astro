@@ -1,5 +1,15 @@
 ---
-import { ChevronDown, Copy, Check, Download, ExternalLink, Flag, LinkHorizontal } from "@lucide/astro";
+import {
+  Play,
+  Square,
+  ChevronDown,
+  Copy,
+  Check,
+  Download,
+  ExternalLink,
+  Flag,
+  LinkHorizontal,
+} from "@lucide/astro";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { presets, type Entry } from "../lib/catalog.ts";
@@ -47,7 +57,15 @@ const details = [
 >
   <div class="grid row">
     <div class="identity">
-      <Cover id={s.id} />
+      <div class="artwork">
+        <Cover id={s.id} />
+        {s.url.startsWith("https:") && !s.redirectsToHttp && (
+          <button type="button" class="listen js" aria-label={"Play " + station.name} title="Play in browser">
+            <Play size={13} fill="currentColor" />
+            <Square size={13} fill="currentColor" />
+          </button>
+        )}
+      </div>
       <div>
         <h2>{station.name}</h2>
         <span class="country">
@@ -67,8 +85,8 @@ const details = [
         <code>{s.url}</code>
         {(s.restriction || s.redirectsToHttp || s.url.startsWith("http:")) && (
           <div class="warnings">
-            {s.url.startsWith("http:") && <span>HTTP</span>}
-            {s.redirectsToHttp && <span>Redirects to HTTP</span>}
+            {s.url.startsWith("http:") && <span>HTTP · External player only</span>}
+            {s.redirectsToHttp && <span>Redirects to HTTP · External player only</span>}
             {s.restriction && <span>{s.restriction}</span>}
           </div>
         )}
