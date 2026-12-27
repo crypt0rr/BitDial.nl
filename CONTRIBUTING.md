@@ -14,7 +14,7 @@ You can leave the audio specifications to the reviewer. Once a maintainer [appro
 
 ## Editing stations
 
-Copy [an example station](src/data/stations/munich-vinyl-radio.json) to a unique lowercase, hyphenated JSON filename in [the catalog](src/data/stations/). Use one file per channel and one entry in `streams` per variant. The [schema and playlist rules](src/lib/catalog.ts) are shared by the build and validation tools.
+Copy [an example station](src/data/stations/munich-vinyl-radio.json) to a unique lowercase, hyphenated JSON filename in [the catalog](src/data/stations/). Use one file per channel and one entry in `streams` per variant. Keep the filename stable after publication because it determines the station page URL, for example `/stations/munich-vinyl-radio/`. The [schema and playlist rules](src/lib/catalog.ts) are shared by the build and validation tools.
 
 - Keep stream IDs stable and unique even if the broadcaster changes the URL. Publish only public, credential-free HTTP(S) addresses. Keep ports, paths and capitalization intact.
 - Use an ISO two-letter country code for the broadcaster and a separate `restriction` for geographical limits. Enter `null` for an unknown country, website or channel count and empty arrays for unknown genres or languages.

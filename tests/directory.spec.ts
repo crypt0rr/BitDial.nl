@@ -18,6 +18,7 @@ test("each published row and every downloadable M3U agree with Git", async ({ pa
     expect(response.headers()["content-type"]).toMatch(/^audio\/x-mpegurl/i);
     expect(response.headers()["x-content-type-options"]).toBe("nosniff");
     expect(response.headers()["content-disposition"]).toBe("attachment");
+    expect(response.headers()["x-robots-tag"]).toBe("noindex");
     const text = new TextDecoder("utf-8", { fatal: true }).decode(await response.body());
     const lines = text.trimEnd().split(/\r?\n/);
     expect(lines.shift()).toBe("#EXTM3U");

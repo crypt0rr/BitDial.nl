@@ -10,5 +10,6 @@
   Cross-Origin-Resource-Policy: same-origin
 
 /playlists/*
+  X-Robots-Tag: noindex
   Content-Type: audio/x-mpegurl; charset=utf-8
   Content-Disposition: attachment

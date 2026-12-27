@@ -1,0 +1,98 @@
+import { basename } from "node:path";
+import { expect, test } from "@playwright/test";
+import { readCatalog } from "../scripts/catalog.ts";
+
+const site = "https://bitdial.nl";
+const catalog = readCatalog();
+const stations = Map.groupBy(catalog, (e) => `/stations/${basename(e.path, ".json")}/`);
+
+test("sitemap, canonical links and structured data agree with the published catalog", async ({
+  page,
+  request,
+}) => {
+  const robots = await request.get("/robots.txt");
+  expect(await robots.text()).toContain(`Sitemap: ${site}/sitemap.xml`);
+  const xml = await request.get("/sitemap.xml");
+  expect(xml.headers()["content-type"]).toContain("xml");
+  const paths = ["/", ...stations.keys()];
+  const urls = await page.evaluate(
+    (text) => {
+      const doc = new DOMParser().parseFromString(text, "application/xml");
+      return Array.from(doc.querySelectorAll("urlset > url > loc"), (el) => el.textContent);
+    },
+    await xml.text(),
+  );
+  expect(urls).toEqual(paths.map((path) => site + path));
+
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
+  for (const path of paths) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()["x-robots-tag"]).toBeUndefined();
+    const data = await page.evaluate(
+      (html) => {
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const graph = JSON.parse(
+          doc.querySelector("script[type='application/ld+json']")?.textContent ?? "{}",
+        );
+        return {
+          title: doc.title,
+          description: doc.querySelector("meta[name=description]")?.getAttribute("content"),
+          canonical: doc.querySelector("link[rel=canonical]")?.getAttribute("href"),
+          headings: Array.from(doc.querySelectorAll("h1"), (el) => el.textContent),
+          links: Array.from(doc.querySelectorAll("a[href^='/stations/']"), (el) => el.getAttribute("href")),
+          streams: Array.from(doc.querySelectorAll("article code"), (el) => el.textContent),
+          page: graph["@graph"][1],
+        };
+      },
+      await response.text(),
+    );
+    expect(data.canonical).toBe(site + path);
+    expect(data.page.url).toBe(data.canonical);
+    expect(data.title).toBeTruthy();
+    expect(data.description).toBeTruthy();
+    expect(data.headings).toHaveLength(1);
+    titles.add(data.title);
+    descriptions.add(data.description ?? "");
+    for (const link of data.links) expect(stations.has(link ?? "")).toBe(true);
+    const entries = stations.get(path);
+    if (entries) {
+      const name = entries[0].station.name;
+      expect(data.headings[0]).toBe(name);
+      expect(data.title).toContain(name);
+      expect(data.page.mainEntity).toMatchObject({ "@type": "RadioStation", name });
+      expect(data.streams).toEqual(entries.map((e) => e.stream.url));
+    } else {
+      expect(new Set(data.links)).toEqual(new Set(stations.keys()));
+      expect(data.page.mainEntity.itemListElement.map((item: { url: string }) => item.url)).toEqual(
+        urls.slice(1),
+      );
+    }
+  }
+  expect(titles.size).toBe(paths.length);
+  expect(descriptions.size).toBe(paths.length);
+});
+
+test("filtered results lead to a usable standalone station page", async ({ page, baseURL }) => {
+  const entry = catalog.find(({ stream: s }) => s.url.startsWith("https:") && !s.redirectsToHttp);
+  if (!entry) return;
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === baseURL
+      ? route.continue()
+      : route.fulfill({ path: "tests/fixtures/silence.flac", contentType: "audio/flac" }),
+  );
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.goto(`/?q=${encodeURIComponent(entry.station.name)}`);
+  await expect(page.locator("link[rel=canonical]")).toHaveAttribute("href", `${site}/`);
+  const selector = `article[data-id="${entry.stream.id}"]`;
+  await page.locator(`${selector} .station-link`).click();
+  await expect(page.locator("h1")).toHaveText(entry.station.name);
+  await expect(page.locator(`${selector} .details`)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.locator(`${selector} .listen`).click();
+  await expect(page.locator("#playing-state")).toContainText("Live");
+  await page.locator("#stop").click();
+  await page.locator(".back").click();
+  await expect(page.getByRole("searchbox")).toBeVisible();
+});
