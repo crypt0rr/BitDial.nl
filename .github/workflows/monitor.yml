@@ -50,7 +50,7 @@ jobs:
         if: vars.ARCHIVE_PROPOSALS == 'true' || vars.FORMAT_PROPOSALS == 'true'
         id: app
         with:
-          app-id: ${{ vars.MONITOR_APP_ID }}
+          client-id: ${{ vars.MONITOR_APP_CLIENT_ID }}
           private-key: ${{ secrets.MONITOR_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
