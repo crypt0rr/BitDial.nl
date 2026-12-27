@@ -1,9 +1,10 @@
 {
-  "name": "SECTOR Radio",
-  "country": null,
-  "genres": [],
+  "name": "SECTOR Next",
+  "country": "RU",
+  "genres": ["90s"],
   "languages": [],
-  "website": null,
+  "website": "https://sectorradio.com",
+  "network": "SECTOR",
   "streams": [
     {
       "id": "sector-radio-flac",
