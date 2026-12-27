@@ -1,0 +1,28 @@
+{
+  "name": "SECTOR Next",
+  "country": "RU",
+  "genres": ["90s"],
+  "languages": [],
+  "website": "https://sectorradio.com",
+  "network": "SECTOR",
+  "streams": [
+    {
+      "id": "sector-radio-flac",
+      "url": "http://89.223.45.5:8000/next-flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 24,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-27"
+      },
+      "status": "published"
+    }
+  ]
+}
