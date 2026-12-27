@@ -2,7 +2,7 @@
 
 BitDial.nl helps listeners find a public lossless radio stream, check its audio specifications and copy the URL into their own player. A visitor should be able to do all three from the home page.
 
-**Recommendation** — Generate a static directory with Astro, publish it on Cloudflare Workers Static Assets and manage the catalog through GitHub pull requests. Use GitHub Actions for validation, deployment and a separate scheduled stream check. No CMS, database, accounts, playback or audio proxy are needed.
+**Recommendation** — Generate a static directory with Astro, publish it on Cloudflare Workers Static Assets and manage the catalog through GitHub pull requests. Use GitHub Actions for validation, deployment and a separate scheduled stream check. No CMS, database, accounts or audio proxy are needed.
 
 ## What goes in the directory
 
@@ -32,7 +32,7 @@ For example, choosing **24-bit · 96/192 kHz** and searching **Retro** should le
 > `https://stream.radioclub80.cl:8022/retro80.flac`<br>
 > **Copy URL** · **Download M3U** · **Details**
 
-Use a restrained radio-dial motif, one accent color, high contrast and tabular numerals for comparable specifications. Keep the list and URLs readable with JavaScript disabled. Use native controls, visible keyboard focus and a screen-reader announcement for result counts and copy feedback. Browsing, searching and copying must make **zero requests to stream hosts**. No player, audio previews, preloading or autoplay.
+Use a restrained radio-dial motif, one accent color, high contrast and tabular numerals for comparable specifications. Keep the list and URLs readable with JavaScript disabled. Use native controls, visible keyboard focus and a screen-reader announcement for result counts and copy feedback. Browsing, searching and copying must make **zero requests to stream hosts**. Only a listener pressing Play may start a direct HTTPS stream. Stop disconnects it. Keep copy and download options available for every stream.
 
 ## One catalog in Git
 
@@ -70,7 +70,7 @@ Run the same required validation workflow on every pull request and push to `mai
 | Catalog            | Validate the entire schema, unique IDs and URLs, supported public HTTP(S) addresses, units, valid tags, access notes and consistent bitrate fields. Reject embedded credentials, control characters and playlist line injection.            |
 | Content changes    | Summarize added, changed, archived and removed streams, affected presets and old/new counts in the PR check. Flag an unexpected bulk removal for review.                                                                                    |
 | Generated files    | Parse every M3U back in. Compare names, URLs and membership with the catalog and rendered directory. Check internal links, UTF-8 text and exclusion of archived streams. Use 44/19/8 as import fixtures, never permanent production counts. |
-| User experience    | Test desktop and mobile layouts, keyboard use, filter combinations, copy success and fallback, downloads, and absence of browser requests to broadcasters. Use local fixtures for stream failure scenarios.                                 |
+| User experience    | Test desktop and mobile layouts, keyboard use, filter combinations, copy success and fallback, downloads, and absence of browser requests to broadcasters before Play. Use local fixtures for stream failure scenarios.                     |
 
 Resolve the newest compatible stable releases at project setup. Start with the [latest supported Node.js LTS](https://nodejs.org/en/about/previous-releases), npm, Astro, TypeScript, Playwright and Wrangler. Prefer plain CSS, a small browser script and Node's built-in test runner for unit tests. Pin the runtime in `.nvmrc` and the package manager in `package.json`, commit `package-lock.json` and pin GitHub Actions by commit SHA with version comments. Document any compatibility exception.
 

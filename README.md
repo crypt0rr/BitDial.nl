@@ -2,7 +2,7 @@
 
 Find your frequency. Maximize your bitrate.
 
-Discover lossless internet radio by genre, country or audio quality. Copy a stream URL or download an M3U playlist to listen in your own player.
+Discover lossless internet radio by genre, country or audio quality. Play supported streams in your browser or use a URL or M3U playlist in your own player.
 
 ## Suggest a stream
 

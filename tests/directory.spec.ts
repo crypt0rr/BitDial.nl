@@ -118,6 +118,7 @@ test("all streams and downloads are usable without scripts", async ({ browser, b
   const page = await browser.newPage({ javaScriptEnabled: false, baseURL });
   await page.goto("/");
   await expect(page.locator("#options")).toBeHidden();
+  await expect(page.locator(".listen:visible")).toHaveCount(0);
   await expect(page.locator("article code:visible")).toHaveCount(entries.length);
   await expect(page.locator(".details:visible")).toHaveCount(entries.length);
   await page.close();
@@ -142,4 +143,66 @@ test("the public suggestion form distinguishes new stations from each replacemen
     expect(destination.searchParams.get("replaces")).toBe(entries[i].stream.id);
     expect(destination.searchParams.has("stream")).toBe(false);
   }
+});
+
+test("live player switches streams, survives filtering and disconnects on stop", async ({
+  page,
+  baseURL,
+}) => {
+  // Exercise the real browser decoder with 20 seconds of locally generated FLAC silence.
+  const requests: string[] = [];
+  await page.route("**/*", (route) => {
+    const url = route.request().url();
+    if (new URL(url).origin === baseURL) return route.continue();
+    requests.push(url);
+    return url === requests[0]
+      ? route.fulfill({ path: "tests/fixtures/silence.ogg", contentType: "audio/ogg" })
+      : route.fulfill({ path: "tests/fixtures/silence.flac", contentType: "audio/flac" });
+  });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/");
+  const playable = entries.filter(({ stream }) => stream.url.startsWith("https:") && !stream.redirectsToHttp);
+  const buttons = page.locator(".listen");
+  expect(await page.locator("article:has(.listen) code").allTextContents()).toEqual(
+    playable.map(({ stream }) => stream.url),
+  );
+  expect(requests).toEqual([]);
+  const audio = page.locator("#player audio");
+  await buttons.first().press("Enter");
+  await expect(page.locator("#playing-state")).toContainText("Live");
+  expect(requests[0]).toBe(playable[0].stream.url);
+  await page.locator("#mute").click();
+  await expect(audio).toHaveJSProperty("muted", true);
+  await page.locator("#volume").press("ArrowLeft");
+  await expect(audio).toHaveJSProperty("volume", 0.99);
+  await expect(audio).toHaveJSProperty("muted", false);
+  const first = await audio.elementHandle();
+  await buttons.nth(1).click();
+  await expect(page.locator("#playing-name")).toHaveText(playable[1].station.name);
+  await expect(page.locator("#playing-state")).toContainText("Live");
+  await expect(audio).toHaveCount(1);
+  expect(await first?.getAttribute("src")).toBeNull();
+  expect(requests).toContain(playable[1].stream.url);
+  await page.getByRole("searchbox").fill("no station matches this");
+  await expect(page.locator("#player")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.locator("#stop").click();
+  await expect(audio).toHaveCount(0);
+  await expect(page.locator("#player")).toBeHidden();
+});
+
+test("playback errors leave copy and download available", async ({ page, baseURL }) => {
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort(),
+  );
+  await page.goto("/");
+  const row = page.locator("article:has(.listen)").first();
+  await row.locator(".listen").click();
+  await expect(page.locator("#playing-state")).toContainText("Copy URL");
+  await expect(row.locator(".listen")).toHaveAccessibleName(/^Play /);
+  await expect(page.locator("audio")).toHaveCount(0);
+  await page.locator("#dismiss").click();
+  await expect(row.locator(".copy")).toBeVisible();
+  await row.locator(".expand").click();
+  await expect(row.locator("a[download]")).toBeVisible();
 });
