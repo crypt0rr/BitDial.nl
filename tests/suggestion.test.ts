@@ -209,3 +209,51 @@ test("unavailable, unverifiable and unsupported streams get feedback without a p
     assert.ok(result.message);
   }
 });
+
+test("duplicate URLs identify the stream and take precedence over naming conflicts", async () => {
+  const archived: Station = {
+    ...station,
+    name: "Former station",
+    streams: [
+      { ...other, id: "retired", status: "archived", archive: { date: "2026-01-01", reason: "Moved" } },
+    ],
+  };
+  const catalog = new Map([[archived, "src/data/stations/former.json"]]);
+  const check = () =>
+    suggest(form("Original", "https://RADIO.example.org:443/other"), catalog, async () =>
+      assert.fail("unexpected probe"),
+    );
+  const old = await check();
+  assert.match(old.message, /Duplicate URL.*archived.*Former station.*retired.*restoration/);
+  catalog.set(station, path);
+  const current = await check();
+  assert.match(current.message, /Duplicate URL.*published.*Original.*`other`/);
+  assert.doesNotMatch(current.message, /Naming conflict|radio\.example\.org|[\r\n]/i);
+  assert.equal(current.path, undefined);
+});
+
+test("new URLs identify name, filename and stream ID conflicts before probing", async () => {
+  const next = {
+    ...station,
+    name: "SECTOR Next",
+    streams: [{ ...stream, id: "sector-radio-flac" }],
+  };
+  const catalog = new Map([[next, "src/data/stations/sector-radio.json"]]);
+  const check = (name: string) => suggest(form(name), catalog, async () => assert.fail("unexpected probe"));
+  const nameOnly = await check("SÉCTOR Next");
+  assert.match(nameOnly.message, /Naming conflict.*SECTOR Next.*station name/);
+  assert.doesNotMatch(nameOnly.message, /filename|stream ID/);
+  const collision = await check("SECTOR Radio");
+  assert.match(
+    collision.message,
+    /Naming conflict.*URL is new.*SECTOR Next.*filename `sector-radio.json`.*stream ID `sector-radio-flac`/,
+  );
+  assert.match(collision.message, /channel name.*check-stream.*Suggest a new URL/);
+  assert.doesNotMatch(collision.message, /Duplicate URL|radio\.example\.org|[\r\n]/);
+  assert.equal(collision.path, undefined);
+  catalog.set(next, path);
+  assert.match((await check("Stable Name")).message, /SECTOR Next.*filename `stable-name.json`/);
+  const idOnly = await check("SECTOR Radio");
+  assert.match(idOnly.message, /SECTOR Next.*stream ID `sector-radio-flac`/);
+  assert.doesNotMatch(idOnly.message, /filename/);
+});
