@@ -1054,3 +1054,28 @@ html:has(#player:not([hidden])) {
   bottom: 130px;
   z-index: 5;
 }
+
+.station-link {
+  display: inline;
+  font-weight: inherit;
+}
+.station-link:hover {
+  text-decoration: underline;
+}
+.station-page .back {
+  width: fit-content;
+  margin-top: 32px;
+  color: var(--accent);
+}
+.station-page .hero {
+  padding-block: 28px;
+  overflow-wrap: anywhere;
+}
+.station-page .instructions {
+  color: var(--text);
+  margin: 24px 0 32px;
+  line-height: 1.6;
+}
+.station-page section .links {
+  margin-top: 16px;
+}

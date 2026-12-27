@@ -14,9 +14,12 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { presets, type Entry } from "../lib/catalog.ts";
 import { suggestionURL } from "../lib/suggestions.ts";
+import { stationPath } from "../lib/directory.ts";
 import Cover from "./Cover.astro";
 interface Props extends Entry {
   country: string;
+  slug: string;
+  standalone?: boolean;
 }
 const { station, stream: s, country } = Astro.props;
 const { bitrate: b } = s;
@@ -67,7 +70,15 @@ const details = [
         )}
       </div>
       <div>
-        <h2>{station.name}</h2>
+        <h2>
+          {Astro.props.standalone ? (
+            station.name
+          ) : (
+            <a class="station-link" href={stationPath(Astro.props.slug)}>
+              {station.name}
+            </a>
+          )}
+        </h2>
         <span class="country">
           {flag && <span class="flag" set:html={flag} />} {country}
         </span>
@@ -97,14 +108,16 @@ const details = [
         <span>Copy URL</span>
       </button>
     </div>
-    <button
-      class="expand js"
-      aria-expanded="false"
-      aria-label={"Details for " + station.name}
-      aria-controls={"info-" + s.id}
-    >
-      <ChevronDown size={18} />
-    </button>
+    {!Astro.props.standalone && (
+      <button
+        class="expand js"
+        aria-expanded="false"
+        aria-label={"Details for " + station.name}
+        aria-controls={"info-" + s.id}
+      >
+        <ChevronDown size={18} />
+      </button>
+    )}
   </div>
   <div class="details" id={"info-" + s.id}>
     <dl>

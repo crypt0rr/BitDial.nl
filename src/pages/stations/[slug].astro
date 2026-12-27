@@ -1,0 +1,76 @@
+---
+import type { InferGetStaticPropsType } from "astro";
+import { ArrowLeft, ArrowUpRight } from "@lucide/astro";
+import Layout from "../../components/Layout.astro";
+import Station from "../../components/Station.astro";
+import { stationPages } from "../../lib/directory.ts";
+
+export async function getStaticPaths() {
+  const pages = await stationPages();
+  return pages.map((page) => {
+    const related = pages
+      .filter(
+        ({ station, slug }) =>
+          slug !== page.slug &&
+          ((page.station.network && station.network === page.station.network) ||
+            station.genres.some((genre) => page.station.genres.includes(genre))),
+      )
+      .slice(0, 5)
+      .map(({ path, station }) => ({ path, name: station.name }));
+    return { params: { slug: page.slug }, props: { ...page, related } };
+  });
+}
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+const { station, entries, country, related } = Astro.props;
+const { name, genres, network } = station;
+const formats = [
+  ...new Set(entries.map(({ stream: s }) => `${s.codec} ${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz`)),
+];
+const codecs = [...new Set(entries.map(({ stream }) => stream.codec))].join(" and ");
+const where = station.country ? ` from ${country}` : "";
+const description = `${name}${where} broadcasts in ${formats.join(" and ")}. Find the direct radio stream URL and download an M3U playlist for your player.`;
+const entity = {
+  "@type": "RadioStation",
+  name,
+  url: station.website ?? undefined,
+  ...(station.country && { address: { "@type": "PostalAddress", addressCountry: station.country } }),
+  ...(network && { parentOrganization: { "@type": "Organization", name: network } }),
+};
+---
+
+<Layout title={`${name} – ${codecs} Radio Stream | BitDial.nl`} description={description} entity={entity}>
+  <main class="wrap station-page" id="directory">
+    <a class="back" href="/">
+      <ArrowLeft size={16} /> All radio stations
+    </a>
+    <div class="hero">
+      <img class="signal" src="/signal.svg" alt="" />
+      <h1>{name}</h1>
+      <p>{[network, station.country && country, ...genres].filter(Boolean).join(" · ")}</p>
+    </div>
+    <div class="list">
+      {entries.map((entry) => (
+        <Station {...entry} standalone />
+      ))}
+    </div>
+    <p class="instructions">
+      {entries.some(({ stream }) => stream.url.startsWith("https:") && !stream.redirectsToHttp) &&
+        "Choose Play on the artwork to listen in a supported browser. "}
+      To listen in VLC, copy the stream URL and choose Media → Open Network Stream, or open the downloaded M3U
+      file.
+    </p>
+    {related.length > 0 && (
+      <section>
+        <h2>More stations like {name}</h2>
+        <div class="links">
+          {related.map((link) => (
+            <a href={link.path}>
+              {link.name}
+              <ArrowUpRight size={14} />
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+  </main>
+</Layout>

@@ -27,7 +27,7 @@
 
 1. After the approved merge, confirm validation on `main` is green. When ready to publish, change the [repository variable](https://github.com/crypt0rr/BitDial.nl/settings/variables/actions) `DEPLOY_ENABLED` to `true`. Changing the variable alone does not run a deployment.
 2. In [Actions → Validate and deploy](https://github.com/crypt0rr/BitDial.nl/actions/workflows/validate.yml), select **Run workflow**, choose `main` and confirm. [Manual runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) become available after the workflow is on the default branch.
-3. Confirm **validate** and **deploy** both pass. The last step compares the public homepage and three playlists with the build. Open [BitDial.nl](https://bitdial.nl/) and try a playlist download. If initial verification fails, check the custom domain and certificate in Cloudflare before retrying. A failed verification can occur after publication.
+3. Confirm **validate** and **deploy** both pass. The last step compares the public homepage, sitemap and three playlists with the build and checks the sitemap reference in robots.txt. Open [BitDial.nl](https://bitdial.nl/) and try a playlist download. If initial verification fails, check the custom domain and certificate in Cloudflare before retrying. A failed verification can occur after publication.
 4. Leave `DEPLOY_ENABLED=true` for subsequent merges. Each push to `main` must pass validation and still be the latest revision at the release check. Set the variable to `false` to pause future deployments. The existing site stays online.
 
 ### Optional www redirect
@@ -35,6 +35,14 @@
 Once the root site works, configure `www.bitdial.nl` in the same zone. Check for an existing `www` record first. For an unused redirect-only hostname, add a **proxied** A record named `www` pointing to the [placeholder address](https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/) `192.0.2.0`.
 
 Under **Rules → Overview → Create rule → Redirect Rule**, use [Cloudflare's wildcard redirect](https://developers.cloudflare.com/rules/url-forwarding/examples/redirect-www-to-root/) with request URL `http*://www.bitdial.nl/*`, target `https://bitdial.nl/${2}`, status **301** and **Preserve query string** enabled. The second wildcard captures the path. Test that `https://www.bitdial.nl/?genre=Jazz` keeps the filter.
+
+## Search discovery
+
+The build generates [the sitemap](https://bitdial.nl/sitemap.xml) from the published catalog. Each station has one page for all its published variants. Archived-only stations disappear from navigation and the sitemap. Filtered results use the homepage canonical URL. Playlist downloads remain accessible with an `X-Robots-Tag` of `noindex`.
+
+After deployment, check [robots.txt](https://bitdial.nl/robots.txt) for the sitemap link. [Cloudflare may prepend managed directives](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/). Check that search crawlers can access the homepage, station pages and bundled assets.
+
+For indexing reports, verify ownership in [Google Search Console](https://search.google.com/search-console/) and [Bing Webmaster Tools](https://www.bing.com/webmasters/). Submit `https://bitdial.nl/sitemap.xml` once per service and inspect the homepage and a station URL. The [sitemap](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) updates on each release. Submission helps discovery but does not guarantee indexing.
 
 ## Browser security headers
 

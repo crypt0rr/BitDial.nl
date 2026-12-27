@@ -1,0 +1,148 @@
+---
+import { Headphones, Square, Volume2, VolumeX, Moon, Sun, ArrowUpRight, X } from "@lucide/astro";
+import { suggestionURL } from "../lib/suggestions.ts";
+import "../styles/main.css";
+
+interface Props {
+  title: string;
+  description: string;
+  entity: Record<string, unknown>;
+}
+const { title, description, entity } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const home = Astro.url.pathname === "/";
+const graph = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": new URL("/#site", Astro.site).href,
+      name: "BitDial.nl",
+      url: Astro.site?.href,
+    },
+    {
+      "@type": home ? "CollectionPage" : "WebPage",
+      url: canonical,
+      name: title,
+      description,
+      isPartOf: { "@id": new URL("/#site", Astro.site).href },
+      mainEntity: entity,
+    },
+  ],
+};
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BitDial.nl" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <script
+      type="application/ld+json"
+      is:inline
+      set:html={JSON.stringify(graph).replaceAll("<", "\\u003c")}
+    />
+    <link rel="icon" href="/mark.svg" />
+    <noscript>
+      <link rel="stylesheet" href="/noscript.css" />
+    </noscript>
+  </head>
+  <body>
+    <a class="skip" href="#directory">
+      Skip to content
+    </a>
+    <header>
+      <div class="wrap nav">
+        <a class="brand" href="/">
+          <img src="/mark.svg" alt="" width="39" height="38" />
+          BitDial<span>.nl</span>
+        </a>
+        <nav aria-label="Site">
+          <button id="help" class="js">
+            <Headphones size={17} />
+            How to listen
+          </button>
+          <a class="github" href={suggestionURL()}>
+            Suggest a station <ArrowUpRight size={16} />
+          </a>
+          <a
+            class="github"
+            href="https://github.com/crypt0rr/BitDial.nl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub <ArrowUpRight size={16} />
+          </a>
+          <button class="js" id="theme" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode">
+            <Moon size={19} />
+            <Sun size={19} />
+          </button>
+        </nav>
+      </div>
+    </header>
+    <slot />
+    <footer class="wrap">
+      <a href={suggestionURL()}>
+        Suggest a station <ArrowUpRight size={15} />
+      </a>
+      <span>Stream quality is based on the listed format source. Availability may vary by region.</span>
+    </footer>
+    <section id="player" aria-label="Radio player" hidden>
+      <button id="stop" aria-label="Stop playback" title="Stop playback">
+        <Square size={17} fill="currentColor" />
+      </button>
+      <div class="now" role="status" aria-atomic="true">
+        <strong id="playing-name"></strong>
+        <span id="playing-state"></span>
+      </div>
+      <button id="mute" aria-label="Mute" aria-pressed="false">
+        <Volume2 size={20} />
+        <VolumeX size={20} />
+      </button>
+      <input id="volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume" />
+      <button id="dismiss" aria-label="Dismiss playback error" hidden>
+        <X size={20} />
+      </button>
+    </section>
+    <div id="toast" role="status"></div>
+    <dialog>
+      <form method="dialog">
+        <button aria-label="Close">
+          <X size={21} />
+        </button>
+      </form>
+      <Headphones size={28} />
+      <h2>How to listen</h2>
+      <p>
+        Choose <b>Play</b> on a station’s artwork to connect directly to the broadcaster. You can keep
+        browsing while you listen. Choose <b>Stop</b> to disconnect.
+      </p>
+      <p>HTTP streams and formats your browser cannot play need an external player.</p>
+      <ol>
+        <li>
+          Find a station and choose <b>Copy URL</b>.
+        </li>
+        <li>
+          Open your music player. In VLC, select <b>Media → Open Network Stream</b>.
+        </li>
+        <li>
+          Paste the URL and press <b>Play</b>.
+        </li>
+      </ol>
+      <p>
+        For a collection, download an M3U file from <b>Playlists</b> and open it in your player. Expand any
+        station to download just that stream.
+      </p>
+      <p>FLAC bitrate varies with the audio, so the directory shows bit depth and sample rate.</p>
+    </dialog>
+    <script src="../lib/controls.ts"></script>
+  </body>
+</html>

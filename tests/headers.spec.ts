@@ -31,7 +31,9 @@ test("Workers serves the directory with restrictive browser policies", async ({ 
     expect(policy).toContain(`${directive} 'self'`);
   }
   expect(policy).toContain("media-src https:");
-  await expect(page.locator("style, [style], script:not([src])")).toHaveCount(0);
+  await expect(
+    page.locator("style, [style], script:not([src]):not([type='application/ld+json'])"),
+  ).toHaveCount(0);
   await expect(page.locator(".cover").first()).toHaveCSS("background-image", /linear-gradient/);
   const script = await page
     .locator("script[src]")
