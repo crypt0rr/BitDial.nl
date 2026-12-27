@@ -1,0 +1,27 @@
+{
+  "name": "AIDAradio",
+  "country": "DE",
+  "genres": ["Pop"],
+  "languages": ["German"],
+  "website": "https://aidaradio.de",
+  "streams": [
+    {
+      "id": "aidaradio-flac",
+      "url": "https://cdn05.radio.cloud:8128/AIDA-OMNIA-GAI",
+      "codec": "FLAC",
+      "bitDepth": 24,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

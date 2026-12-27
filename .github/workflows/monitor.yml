@@ -1,0 +1,63 @@
+name: Stream availability and audio specifications
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: bitdial-monitor
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main' && vars.MONITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: node scripts/report.ts prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Check availability and read audio format metadata
+        run: node scripts/scan.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: availability
+          path: results.json
+          retention-days: 2
+          if-no-files-found: error
+  report:
+    needs: probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: availability
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        if: vars.ARCHIVE_PROPOSALS == 'true' || vars.FORMAT_PROPOSALS == 'true'
+        id: app
+        with:
+          app-id: ${{ vars.MONITOR_APP_ID }}
+          private-key: ${{ secrets.MONITOR_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Report availability and compare audio specifications
+        run: node scripts/report.ts publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE_PROPOSALS: ${{ vars.ARCHIVE_PROPOSALS }}
+          FORMAT_PROPOSALS: ${{ vars.FORMAT_PROPOSALS }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}

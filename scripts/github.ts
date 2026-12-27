@@ -1,0 +1,47 @@
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+
+export function repository(repo: string, token: string) {
+  return async function api<T>(path: string, method = "GET", body?: unknown, auth = token): Promise<T> {
+    const response = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${auth}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`GitHub ${method} ${path}: ${response.status}`);
+    return response.json() as Promise<T>;
+  };
+}
+
+export type Pull = {
+  number: number;
+  head: { ref: string; repo: { full_name: string } | null };
+  body: string | null;
+  html_url: string;
+};
+
+// Call from a clean checkout of the validated base. GitHub requires the old
+// blob ID for a replacement and no blob ID for a new file.
+export async function createStationPull(
+  api: ReturnType<typeof repository>,
+  app: string,
+  change: { base: string; branch: string; path: string; json: Buffer; title: string; body: string },
+) {
+  const { base, branch, path, json, title, body } = change;
+  if (
+    !/^bitdial-(archive|format|suggestion)\/[a-z0-9/-]+$/.test(branch) ||
+    !/^src\/data\/stations\/[a-z0-9]+(-[a-z0-9]+)*\.json$/.test(path)
+  )
+    throw new Error("Expected a proposal branch and a single station file");
+  const sha = existsSync(path)
+    ? execFileSync("git", ["hash-object", "--", path], { encoding: "utf8" }).trim()
+    : undefined;
+  await api("git/refs", "POST", { ref: `refs/heads/${branch}`, sha: base }, app);
+  await api(
+    `contents/${path}`,
+    "PUT",
+    { branch, message: title, sha, content: json.toString("base64") },
+    app,
+  );
+  return api<Pull>("pulls", "POST", { head: branch, base: "main", title, body }, app);
+}

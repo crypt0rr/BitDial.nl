@@ -1,0 +1,27 @@
+{
+  "name": "Munich Vinyl Radio",
+  "country": "DE",
+  "genres": ["Eclectic"],
+  "languages": [],
+  "website": "https://munichvinylradio.de",
+  "streams": [
+    {
+      "id": "munich-vinyl-radio-flac",
+      "url": "https://stream.munichvinylradio.de/listen/mvr/stream192k.flac",
+      "codec": "FLAC",
+      "bitDepth": 24,
+      "sampleRate": 192000,
+      "channels": null,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "broadcaster",
+        "reference": "https://munichvinylradio.de/"
+      },
+      "status": "published",
+      "restriction": "Germany only",
+      "note": "The broadcaster lists this format. Access was restricted during the 2026-12-26 check."
+    }
+  ]
+}

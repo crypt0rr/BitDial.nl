@@ -1,0 +1,124 @@
+name: Check a suggested stream
+on:
+  issues:
+    types: [labeled]
+permissions: {}
+jobs:
+  check:
+    if: >-
+      vars.SUGGESTIONS_ENABLED == 'true' && github.ref == 'refs/heads/main' &&
+      github.event.label.name == 'check-stream' && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      message: ${{ steps.suggestion.outputs.message }}
+      path: ${{ steps.suggestion.outputs.path }}
+      validated: ${{ steps.suggestion.outputs.validated }}
+      artifact: ${{ steps.patch.outputs.artifact-url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Check the suggestion from the label event
+        id: suggestion
+        run: node scripts/check-suggestion.ts
+      - name: Validate the proposed catalog and generated site
+        if: steps.suggestion.outputs.path
+        run: |
+          npx playwright install --with-deps chromium
+          npm run validate
+          {
+            echo '## Proposed station edit'
+            echo
+            echo '```diff'
+            cat "$RUNNER_TEMP/station.patch"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          ASTRO_TELEMETRY_DISABLED: "1"
+          WRANGLER_SEND_METRICS: "false"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: patch
+        if: steps.suggestion.outputs.path && vars.MONITOR_APP_ID == ''
+        with:
+          name: station-suggestion
+          path: ${{ runner.temp }}/station.patch
+          retention-days: 14
+          if-no-files-found: error
+  propose:
+    needs: check
+    if: needs.check.result == 'success' && needs.check.outputs.path && vars.MONITOR_APP_ID != ''
+    concurrency: bitdial-suggestion-${{ github.event.issue.number }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      reply: ${{ steps.publish.outputs.reply }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          app-id: ${{ vars.MONITOR_APP_ID }}
+          private-key: ${{ secrets.MONITOR_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open a review PR for the validated station
+        id: publish
+        run: node scripts/publish-suggestion.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          VALIDATED: ${{ needs.check.outputs.validated }}
+  feedback:
+    needs: [check, propose]
+    if: always() && (needs.check.result == 'success' || needs.check.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      issues: write
+    steps:
+      - name: Reply only if the reviewed suggestion is still current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          MESSAGE: ${{ needs.check.outputs.message }}
+          FILE: ${{ needs.check.outputs.path }}
+          ARTIFACT: ${{ needs.check.outputs.artifact }}
+          RESULT: ${{ needs.check.result }}
+          PROPOSAL: ${{ needs.propose.result }}
+          REPLY: ${{ needs.propose.outputs.reply }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > current.json
+          if ! jq -e --slurpfile event "$GITHUB_EVENT_PATH" '
+            .body == $event[0].issue.body and .state == "open" and
+            any(.labels[]; .name == "check-stream")
+          ' current.json >/dev/null; then
+            echo "Suggestion changed, closed or no longer labeled. Skipping comment."
+            exit 0
+          fi
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          {
+            echo "### [BitDial stream check]($run)"
+            if [[ "$RESULT" != "success" ]]; then
+              echo "Validation could not finish. A maintainer can inspect the run logs."
+            else
+              printf '%s\n' "$MESSAGE"
+              if [[ -n "$REPLY" ]]; then
+                printf '\n%s\n' "$REPLY"
+              elif [[ "$PROPOSAL" == "failure" ]]; then
+                echo "Validation passed, but the PR step failed. A maintainer can inspect the run logs."
+              elif [[ -n "$FILE" && -n "$ARTIFACT" ]]; then
+                printf '\n[Review the edit](%s) to `%s` or [download the validated patch](%s) (ZIP, available for 14 days).\n' "$run" "$FILE" "$ARTIFACT"
+              fi
+            fi
+          } > feedback.md
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file feedback.md

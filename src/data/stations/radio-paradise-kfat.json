@@ -1,0 +1,28 @@
+{
+  "name": "Radio Paradise KFAT",
+  "country": "US",
+  "genres": ["Country"],
+  "languages": ["English"],
+  "website": "https://radioparadise.com",
+  "network": "Radio Paradise",
+  "streams": [
+    {
+      "id": "radio-paradise-kfat-flac",
+      "url": "https://stream.radioparadise.com/kfat-flac",
+      "codec": "FLAC",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

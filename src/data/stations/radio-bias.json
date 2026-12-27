@@ -1,0 +1,27 @@
+{
+  "name": "Radio Bias",
+  "country": "HU",
+  "genres": ["Pop", "Disco"],
+  "languages": [],
+  "website": "https://biasradio.com",
+  "streams": [
+    {
+      "id": "radio-bias-flac",
+      "url": "https://admin.biasradio.com/radio/8000/flac",
+      "codec": "FLAC",
+      "bitDepth": 24,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

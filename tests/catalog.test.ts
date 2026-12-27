@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readCatalog } from "../scripts/catalog.ts";
+import { playlist, presets, publicURL, published, stationSchema } from "../src/lib/catalog.ts";
+
+const [{ station, stream }] = readCatalog();
+test("only public addresses and clean metadata", () => {
+  for (const bad of [
+    "file:///tmp/x",
+    "http://localhost/",
+    "https://127.1/",
+    "http://100.64.0.1",
+    "https://[::1]",
+    "http://[::ffff:127.0.0.1]",
+    "https://[fd00::1]",
+    "https://169.254.169.254",
+    "http://10.2.3.4",
+    "https://a:b@radio.fm",
+    "https://example.org/a\n#EXTINF:",
+    "http://radio.fm/\u0000",
+  ]) {
+    assert.equal(publicURL(bad), false, bad);
+  }
+  for (const change of [
+    { name: "Bad\nname" },
+    { genres: ["Jazz", "Jazz"] },
+    { genres: ["Pop|Rock"] },
+    { streams: [{ ...stream, sampleRate: 44.1 }] },
+    { streams: [{ ...stream, bitrate: { mode: "measured", kbps: 400 } }] },
+    { streams: [{ ...stream, status: "archived" }] },
+  ]) {
+    assert.equal(stationSchema.safeParse({ ...station, ...change }).success, false);
+  }
+});
+test("reject duplicates and hide archived variants", () => {
+  assert.throws(() => published([station, station]), /Duplicate stream ID/);
+  assert.throws(
+    () => published([station, { ...station, streams: [{ ...stream, id: "other" }] }]),
+    /Duplicate stream URL/,
+  );
+  const archived = stationSchema.parse({
+    ...station,
+    streams: [{ ...stream, status: "archived", archive: { date: "2026-12-01", reason: "gone" } }],
+  });
+  assert.deepEqual(published([archived]), []);
+});
+test("import distribution and exact preset boundaries", () => {
+  const sample = (
+    [
+      [16, 44100, 17],
+      [16, 48000, 7],
+      [16, 192000, 1],
+      [24, 48000, 11],
+      [24, 96000, 4],
+      [24, 192000, 4],
+    ] as const
+  ).flatMap(([bitDepth, sampleRate, n]) =>
+    Array.from({ length: n }, () => ({ ...stream, bitDepth, sampleRate })),
+  );
+  assert.deepEqual(
+    presets.map((p) => sample.filter(p.matches).length),
+    [44, 19, 8],
+  );
+  assert(!presets[2].matches({ ...stream, bitDepth: 24, sampleRate: 176400 }));
+  assert.match(
+    playlist([
+      { station: { ...station, name: "München" }, stream: { ...stream, restriction: "Germany only" } },
+    ]),
+    /^#EXTM3U\r\n#EXTINF:-1,München \(Germany only\)/,
+  );
+});

@@ -1,0 +1,28 @@
+{
+  "name": "Radio Club 80 Eurobeat",
+  "country": "CL",
+  "genres": ["Eurobeat"],
+  "languages": ["Spanish"],
+  "website": "https://stations.radioclub80.cl",
+  "network": "Radio Club 80",
+  "streams": [
+    {
+      "id": "radio-club-80-eurobeat-flac",
+      "url": "https://stream.radioclub80.cl:8032/stream.euro80flac",
+      "codec": "FLAC",
+      "bitDepth": 24,
+      "sampleRate": 96000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

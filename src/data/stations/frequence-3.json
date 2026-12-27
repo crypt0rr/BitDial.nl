@@ -1,0 +1,28 @@
+{
+  "name": "Fréquence 3",
+  "country": "FR",
+  "genres": ["Pop"],
+  "languages": ["French"],
+  "website": "https://www.frequence3.com",
+  "network": "Fréquence 3",
+  "streams": [
+    {
+      "id": "frequence-3-flac",
+      "url": "https://frequence3.net-radio.fr/frequence3.flac",
+      "codec": "FLAC",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

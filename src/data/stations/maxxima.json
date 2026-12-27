@@ -1,0 +1,27 @@
+{
+  "name": "MaXXima",
+  "country": "CH",
+  "genres": ["Dance", "House"],
+  "languages": [],
+  "website": "https://www.maxxima.ch",
+  "streams": [
+    {
+      "id": "maxxima-flac",
+      "url": "https://maxxima.mine.nu/maxx.ogg",
+      "codec": "FLAC",
+      "bitDepth": 24,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "Rondo Classic Klasu Pro",
+  "country": "FI",
+  "genres": ["Classical"],
+  "languages": [],
+  "website": "https://rondo.fi",
+  "network": "Rondo Classic",
+  "streams": [
+    {
+      "id": "rondo-classic-klasu-pro-flac",
+      "url": "https://iradio.fi/klasupro.flac",
+      "codec": "FLAC",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Native FLAC"
+    }
+  ]
+}

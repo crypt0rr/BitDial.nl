@@ -1,0 +1,69 @@
+---
+import {
+  Disc3,
+  Guitar,
+  Radio,
+  WavesHorizontal,
+  AudioLines,
+  Piano,
+  Headphones,
+  Sun,
+  Orbit,
+  EighthNote,
+} from "@lucide/astro";
+interface Props {
+  id: string;
+}
+const { id } = Astro.props;
+const hash = Array.from(id).reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0);
+const designs: [string, string, typeof Disc3][] = [
+  ["#21365a", "#1a75bc", WavesHorizontal],
+  ["#2a134b", "#8336da", Piano],
+  ["#9a2c01", "#fd8c26", EighthNote],
+  ["#ad2059", "#f75883", Disc3],
+  ["#153a41", "#19b5a1", AudioLines],
+  ["#26215b", "#6050fc", Orbit],
+  ["#2e1b4e", "#ff6854", Radio],
+  ["#234224", "#80b140", Headphones],
+  ["#142451", "#119edf", Sun],
+  ["#26222b", "#c13229", Guitar],
+];
+const special: Record<string, number> = {
+  "blueswave-radio-flac": 0,
+  "czech-radio-d-dur-flac": 1,
+  "czech-radio-jazz-flac": 2,
+  "czech-radio-vltava-flac": 3,
+  "czech-radio-wave-flac": 4,
+  "easyradio-flac": 5,
+};
+const [start, end, Icon] = designs[special[id] ?? hash % designs.length];
+---
+
+<div class="cover" aria-hidden="true" style={`--start:${start};--end:${end}`}>
+  {id === "aidaradio-flac" ? (
+    <svg viewBox="0 0 48 48" fill="none">
+      <rect width="48" height="48" fill="#ff6058" />
+      <circle cx="24" cy="27" r="15" fill="#ffd460" />
+      <path d="M0 29Q15 23 25 28T48 26V48H0Z" fill="#fff4e6" />
+      <path d="M0 32Q12 26 24 31T48 29V48H0Z" fill="#145696" />
+      <path d="M0 38Q10 32 23 36T48 35V48H0Z" fill="#13244c" />
+      <path d="M8 41Q16 36 27 40T51 39" stroke="#77caff" stroke-width="2" />
+    </svg>
+  ) : (
+    <>
+      <svg viewBox="0 0 48 48" class="grooves">
+        {[17, 20, 23, 26, 29, 32, 35].map((r) => (
+          <circle
+            cx={hash % 2 ? 34 : 14}
+            cy={hash % 3 ? 16 : 31}
+            r={r}
+            fill="none"
+            stroke="white"
+            opacity=".19"
+          />
+        ))}
+      </svg>
+      <Icon size={28} stroke-width={1.9} />
+    </>
+  )}
+</div>

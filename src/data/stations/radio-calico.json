@@ -1,0 +1,27 @@
+{
+  "name": "Radio Calico",
+  "country": "US",
+  "genres": ["Eclectic"],
+  "languages": ["English"],
+  "website": "https://www.radio-calico.com",
+  "streams": [
+    {
+      "id": "radio-calico-flac",
+      "url": "https://stream.radio-calico.com/calico",
+      "codec": "FLAC",
+      "bitDepth": 24,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

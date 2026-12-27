@@ -1,0 +1,241 @@
+---
+import {
+  Headphones,
+  Moon,
+  Sun,
+  Search,
+  SlidersHorizontal,
+  Download,
+  ChevronDown,
+  X,
+  ArrowDownAZ,
+  ArrowUpRight,
+} from "@lucide/astro";
+import Station from "../components/Station.astro";
+import { presets } from "../lib/catalog.ts";
+import { directory } from "../lib/directory.ts";
+import { suggestionURL } from "../lib/suggestions.ts";
+import "../styles/main.css";
+
+const regions = new Intl.DisplayNames(["en"], { type: "region" });
+const rows = (await directory()).map((e) => ({
+  ...e,
+  country: e.station.country ? (regions.of(e.station.country) ?? "Unknown") : "Unknown",
+}));
+const filters = [
+  ["genre", "Genre", rows.flatMap((r) => r.station.genres)],
+  ["country", "Country", rows.map((r) => r.country)],
+  ["depth", "Bit depth", rows.map((r) => r.stream.bitDepth + "-bit")],
+  ["rate", "Sample rate", rows.map((r) => r.stream.sampleRate / 1000 + " kHz")],
+] as const;
+const choices = presets.map((p) => ({ ...p, count: rows.filter((r) => p.matches(r.stream)).length }));
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BitDial.nl - Find your frequency. Maximize your bitrate.</title>
+    <meta
+      name="description"
+      content="Discover lossless internet radio stations, filter FLAC streams by genre, country and audio quality, then copy a URL or download a playlist for your own player."
+    />
+    <link rel="icon" href="/mark.svg" />
+    <noscript>
+      <style is:inline>
+        .js {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <a class="skip" href="#directory">
+      Skip to directory
+    </a>
+    <header>
+      <div class="wrap nav">
+        <a class="brand" href="/">
+          <img src="/mark.svg" alt="" width="39" height="38" />
+          BitDial<span>.nl</span>
+        </a>
+        <nav aria-label="Site">
+          <button id="help" class="js">
+            <Headphones size={17} />
+            How to listen
+          </button>
+          <a class="github" href={suggestionURL()}>
+            Suggest a station <ArrowUpRight size={16} />
+          </a>
+          <a
+            class="github"
+            href="https://github.com/crypt0rr/BitDial.nl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub <ArrowUpRight size={16} />
+          </a>
+          <button class="js" id="theme" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode">
+            <Moon size={19} />
+            <Sun size={19} />
+          </button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="hero">
+        <img class="signal" src="/signal.svg" alt="" />
+        <h1>
+          Find your frequency.
+          <br />
+          <span>Maximize your bitrate.</span>
+        </h1>
+        <p>Discover lossless radio streams for your favorite music player.</p>
+      </section>
+      <section id="directory" aria-label="Radio directory">
+        <div class="toolbar">
+          <label class="search js">
+            <Search size={20} />
+            <input
+              type="search"
+              id="query"
+              placeholder="Search stations, genres, or countries…"
+              aria-label="Search stations, genres, or countries"
+              autocomplete="off"
+            />
+            <kbd>/</kbd>
+          </label>
+          <button class="button js" id="filters" aria-controls="options" aria-expanded="false">
+            <SlidersHorizontal size={17} /> Filters <span hidden id="badge"></span>
+          </button>
+          <details class="download">
+            <summary class="button">
+              <Download size={18} /> <span>Playlists</span>
+              <ChevronDown size={16} />
+            </summary>
+            <div class="menu">
+              <strong>Download M3U</strong>
+              {choices.map((p) => (
+                <a download href={`/playlists/${p.file}.m3u`}>
+                  {p.name}
+                  <span>{p.count} streams</span>
+                </a>
+              ))}
+            </div>
+          </details>
+        </div>
+        <div id="options" hidden>
+          <div class="option-heading">
+            <strong>Filter stations</strong>
+            <button class="clear">Clear all</button>
+          </div>
+          {filters.map(([key, label, values]) => (
+            <fieldset>
+              <legend>{label}</legend>
+              {Array.from(new Set(values))
+                .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+                .map((value) => (
+                  <label>
+                    <input type="checkbox" name={key} value={value} />
+                    {value}
+                  </label>
+                ))}
+            </fieldset>
+          ))}
+        </div>
+        <button id="apply" hidden>
+          Show results
+        </button>
+        <div class="js" id="chips"></div>
+        <div class="subbar">
+          <div class="presets js" role="group" aria-label="Quality presets">
+            {choices.map((p) => (
+              <button data-preset={p.id} aria-pressed={p.id === "all" ? "true" : "false"}>
+                {p.name} <span>{p.count}</span>
+              </button>
+            ))}
+          </div>
+          <div class="sorting">
+            <span role="status" id="count">
+              {rows.length} streams
+            </span>
+            <label class="js">
+              <ArrowDownAZ size={16} />
+              <select aria-label="Sort streams" id="sort">
+                <option value="az">Name A–Z</option>
+                <option value="za">Name Z–A</option>
+                <option value="quality">Quality</option>
+                <option value="country">Country</option>
+              </select>
+              <ChevronDown size={14} />
+            </label>
+          </div>
+        </div>
+        <noscript>
+          Copy a stream address and paste it into your player’s “Open network stream” field.
+        </noscript>
+        <div class="list">
+          <div class="grid headings" aria-hidden="true">
+            <span>Station</span>
+            <span>Genre</span>
+            <span>Audio quality</span>
+            <span>Stream URL</span>
+          </div>
+          <div id="rows">
+            {rows.map((entry) => (
+              <Station {...entry} />
+            ))}
+          </div>
+          <div id="empty" hidden>
+            <Search size={26} />
+            <h2>No streams found</h2>
+            <p>Try a different search or remove a filter.</p>
+            <a href={suggestionURL()}>
+              Suggest a station <ArrowUpRight size={15} />
+            </a>
+            <button class="clear">Clear all</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a href={suggestionURL()}>
+        Suggest a station <ArrowUpRight size={15} />
+      </a>
+      <span>
+        Expand a stream to see its format source and verification date. Availability may vary by region.
+      </span>
+    </footer>
+    <div id="toast" role="status"></div>
+    <dialog>
+      <form method="dialog">
+        <button aria-label="Close">
+          <X size={21} />
+        </button>
+      </form>
+      <Headphones size={28} />
+      <h2>How to listen</h2>
+      <ol>
+        <li>
+          Find a station and choose <b>Copy URL</b>.
+        </li>
+        <li>
+          Open your music player. In VLC, select <b>Media → Open Network Stream</b>.
+        </li>
+        <li>
+          Paste the URL and press <b>Play</b>.
+        </li>
+      </ol>
+      <p>
+        For a collection, download an M3U file from <b>Playlists</b> and open it in your player. Expand any
+        station to download just that stream.
+      </p>
+      <p>
+        BitDial lists public URLs. Only your player connects to the broadcaster. FLAC bitrate varies with the
+        audio, so the directory shows bit depth and sample rate.
+      </p>
+    </dialog>
+    <script src="../lib/browser.ts"></script>
+  </body>
+</html>

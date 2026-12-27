@@ -1,0 +1,28 @@
+{
+  "name": "RadioTEDU Jazz",
+  "country": "TR",
+  "genres": ["Jazz"],
+  "languages": [],
+  "website": "https://radiotedu.com",
+  "network": "RadioTEDU",
+  "streams": [
+    {
+      "id": "radiotedu-jazz-flac",
+      "url": "https://stream.radiotedu.com/cazz-flac",
+      "codec": "FLAC",
+      "bitDepth": 24,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

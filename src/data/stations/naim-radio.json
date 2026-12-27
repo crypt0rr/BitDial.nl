@@ -1,0 +1,28 @@
+{
+  "name": "Naim Radio",
+  "country": "GB",
+  "genres": ["Eclectic"],
+  "languages": [],
+  "website": "https://www.naimaudio.com/naim-records",
+  "network": "Naim",
+  "streams": [
+    {
+      "id": "naim-radio-flac",
+      "url": "http://mscp3.live-streams.nl:8360/flac.flac",
+      "codec": "FLAC",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

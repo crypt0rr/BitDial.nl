@@ -1,0 +1,34 @@
+name: Suggest a station or replacement URL
+description: Share a public lossless radio stream for BitDial.nl.
+title: "Stream suggestion"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share one stream per issue. You don't need to know the audio specifications.
+        This issue is public. Never include logins, access tokens or private links.
+  - type: input
+    id: station
+    attributes:
+      label: Station name
+      placeholder: Example Jazz
+    validations:
+      required: true
+  - type: input
+    id: stream
+    attributes:
+      label: Stream URL
+      description: Paste the permanent HTTP or HTTPS address you would open in your music player.
+      placeholder: https://radio.example.org/live.flac
+    validations:
+      required: true
+  - type: input
+    id: replaces
+    attributes:
+      label: Replaces stream ID
+      description: Leave blank for a new station. For a replacement, use “Suggest a new URL” in the station details to fill this in.
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional details
+      description: A broadcaster page, genre, country, language or regional restrictions help us review your suggestion.

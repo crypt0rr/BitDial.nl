@@ -1,0 +1,126 @@
+import ipaddr from "ipaddr.js";
+import { z } from "zod";
+
+export function publicIP(address: string) {
+  return ipaddr.isValid(address) && ipaddr.parse(address).range() === "unicast";
+}
+
+export function publicURL(value: string) {
+  if (!/^https?:\/\//.test(value) || /[\p{Cc}\s\\]/u.test(value) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  const host = url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (url.username || url.password || url.hash || url.port === "0") return false;
+  return ipaddr.isValid(host)
+    ? publicIP(host)
+    : host.includes(".") && !/\.(local|internal|localhost|test|invalid|example|home|lan)$/.test(host);
+}
+
+const text = z
+  .string()
+  .min(1)
+  .max(160)
+  .regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u)
+  .refine((v) => v.trim() === v);
+const link = z.string().max(2048).refine(publicURL, "Expected public HTTP(S) URL");
+const date = z.iso.date();
+const bitrate = z.discriminatedUnion("mode", [
+  z.strictObject({ mode: z.literal("variable") }),
+  z.strictObject({ mode: z.literal("typical"), kbps: z.int().positive(), source: link }),
+  z.strictObject({
+    mode: z.literal("measured"),
+    kbps: z.int().positive(),
+    source: text,
+    seconds: z.int().positive(),
+    date,
+  }),
+]);
+export const streamSchema = z
+  .strictObject({
+    id: z
+      .string()
+      .max(90)
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+    url: link,
+    codec: z.enum(["FLAC", "ALAC", "PCM"]),
+    container: text.optional(),
+    bitDepth: z.union([z.literal(16), z.literal(24), z.literal(32)]),
+    sampleRate: z.int().min(44100).max(768000),
+    channels: z.int().min(1).max(32).nullable(),
+    bitrate,
+    restriction: text.optional(),
+    redirectsToHttp: z.boolean().optional(),
+    note: text.optional(),
+    source: z.strictObject({
+      kind: z.enum(["supplied", "broadcaster", "measured"]),
+      reference: text,
+      verified: date.optional(),
+    }),
+    status: z.enum(["published", "archived"]),
+    archive: z.strictObject({ date, reason: text }).optional(),
+  })
+  .refine(
+    (s) => (s.status === "archived") === Boolean(s.archive),
+    "Archived streams require a reason and date",
+  );
+
+const tags = z
+  .array(text.refine((value) => !value.includes("|")))
+  .refine((list) => new Set(list).size === list.length, "Duplicate tag");
+export const stationSchema = z.strictObject({
+  name: text,
+  network: text.optional(),
+  genres: tags,
+  languages: tags,
+  country: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullable(),
+  website: link.nullable(),
+  streams: z.array(streamSchema).min(1),
+});
+export type Station = z.infer<typeof stationSchema>;
+export type Stream = z.infer<typeof streamSchema>;
+export type Entry = { station: Station; stream: Stream };
+
+export function published(stations: Station[]): Entry[] {
+  const ids = new Set<string>(),
+    urls = new Set<string>();
+  const entries: Entry[] = [];
+  for (const station of stations) {
+    for (const stream of station.streams) {
+      if (ids.has(stream.id)) throw new Error(`Duplicate stream ID: ${stream.id}`);
+      ids.add(stream.id);
+      if (stream.status === "archived") continue;
+      const canonical = new URL(stream.url).href;
+      if (urls.has(canonical)) throw new Error(`Duplicate stream URL: ${stream.url}`);
+      urls.add(canonical);
+      entries.push({ station, stream });
+    }
+  }
+  return entries.sort(
+    (a, b) => a.station.name.localeCompare(b.station.name, "en") || a.stream.id.localeCompare(b.stream.id),
+  );
+}
+
+export const presets = [
+  { id: "all", name: "All lossless", file: "Lossless-Radio", matches: (_s: Stream) => true },
+  { id: "24", name: "24-bit", file: "24-bit-Radio", matches: (s: Stream) => s.bitDepth === 24 },
+  {
+    id: "hi",
+    name: "24-bit · 96/192 kHz",
+    file: "24-bit-96-192-kHz",
+    matches: (s: Stream) => s.bitDepth === 24 && [96000, 192000].includes(s.sampleRate),
+  },
+];
+
+export function playlist(entries: Entry[]) {
+  const lines = ["#EXTM3U"];
+  for (const { station, stream: s } of entries) {
+    const access = s.restriction ? ` (${s.restriction})` : "";
+    lines.push(
+      `#EXTINF:-1,${station.name}${access} [${s.codec} ${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz]`,
+      s.url,
+    );
+  }
+  return `${lines.join("\r\n")}\r\n`;
+}
