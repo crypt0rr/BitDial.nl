@@ -1,0 +1,125 @@
+---
+import { ChevronDown, Copy, Check, Download, ExternalLink, Flag, LinkHorizontal } from "@lucide/astro";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { presets, type Entry } from "../lib/catalog.ts";
+import { suggestionURL } from "../lib/suggestions.ts";
+import Cover from "./Cover.astro";
+interface Props extends Entry {
+  country: string;
+}
+const { station, stream: s, country } = Astro.props;
+const { bitrate: b } = s;
+const flag = station.country
+  ? readFileSync(
+      createRequire(import.meta.url).resolve(`flag-icons/flags/4x3/${station.country.toLowerCase()}.svg`),
+      "utf8",
+    )
+  : null;
+const details = [
+  [
+    "Bitrate",
+    b.mode === "variable"
+      ? "Variable (VBR)"
+      : `${b.kbps} kbps · ${b.mode} · ${b.source}${b.mode === "measured" ? ` (${b.seconds}s on ${b.date})` : ""}`,
+  ],
+  ["Channels", s.channels],
+  ["Language", station.languages.join(", ")],
+  ["Format source", s.source.reference + " (" + s.source.kind + ")"],
+  ["Format verified", s.source.verified ?? "Unverified"],
+  ...(s.container ? [["Container", s.container]] : []),
+  ...(s.note ? [["Note", s.note]] : []),
+];
+---
+
+<article
+  data-presets={presets
+    .filter((p) => p.matches(s))
+    .map((p) => p.id)
+    .join(" ")}
+  data-id={s.id}
+  data-name={station.name}
+  data-country={country}
+  data-genre={station.genres.join("|")}
+  data-depth={s.bitDepth + "-bit"}
+  data-rate={s.sampleRate / 1000 + " kHz"}
+  data-network={station.network}
+>
+  <div class="grid row">
+    <div class="identity">
+      <Cover id={s.id} />
+      <div>
+        <h2>{station.name}</h2>
+        <span class="country">
+          {flag && <span class="flag" set:html={flag} />} {country}
+        </span>
+      </div>
+    </div>
+    <div class="genre">{station.genres.join(", ") || "Unknown"}</div>
+    <div class="quality">
+      <span class="codec">{s.codec}</span>
+      <span>
+        {s.bitDepth}-bit <span class="slash">/</span> {s.sampleRate / 1000} kHz
+      </span>
+    </div>
+    <div class="url-block">
+      <div>
+        <code>{s.url}</code>
+        {(s.restriction || s.redirectsToHttp || s.url.startsWith("http:")) && (
+          <div class="warnings">
+            {s.url.startsWith("http:") && <span>HTTP</span>}
+            {s.redirectsToHttp && <span>Redirects to HTTP</span>}
+            {s.restriction && <span>{s.restriction}</span>}
+          </div>
+        )}
+      </div>
+      <button class="copy js" aria-label={"Copy URL for " + station.name} title="Copy URL">
+        <Copy size={16} />
+        <Check size={16} />
+        <span>Copy URL</span>
+      </button>
+    </div>
+    <button
+      class="expand js"
+      aria-expanded="false"
+      aria-label={"Details for " + station.name}
+      aria-controls={"info-" + s.id}
+    >
+      <ChevronDown size={18} />
+    </button>
+  </div>
+  <div class="details" id={"info-" + s.id}>
+    <dl>
+      {details.map(([label, value]) => (
+        <div>
+          <dt>{label}</dt>
+          <dd>{value || "Unknown"}</dd>
+        </div>
+      ))}
+    </dl>
+    <div class="links">
+      <a download href={`/playlists/${s.id}.m3u`}>
+        <Download size={15} />
+        Download M3U
+      </a>
+      {station.website && (
+        <a href={station.website} target="_blank" rel="noopener noreferrer">
+          Station website <ExternalLink size={14} />
+        </a>
+      )}
+      <a href={suggestionURL(Astro.props)}>
+        <LinkHorizontal size={15} /> Suggest a new URL
+      </a>
+      <a
+        href={
+          "https://github.com/crypt0rr/BitDial.nl/issues/new?title=" +
+          encodeURIComponent("Stream report: " + station.name) +
+          "&body=" +
+          encodeURIComponent("Stream ID: " + s.id + "\n\nWhat happened?\n")
+        }
+      >
+        <Flag size={14} /> Report a problem
+      </a>
+    </div>
+  </div>
+</article>

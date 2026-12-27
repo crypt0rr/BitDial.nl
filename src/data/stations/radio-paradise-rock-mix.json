@@ -1,0 +1,28 @@
+{
+  "name": "Radio Paradise Rock Mix",
+  "country": "US",
+  "genres": ["Rock"],
+  "languages": ["English"],
+  "website": "https://radioparadise.com",
+  "network": "Radio Paradise",
+  "streams": [
+    {
+      "id": "radio-paradise-rock-mix-flac",
+      "url": "https://stream.radioparadise.com/rock-flac",
+      "codec": "FLAC",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

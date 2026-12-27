@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import type { IncomingMessage } from "node:http";
+import { PassThrough, Readable } from "node:stream";
+import test from "node:test";
+import { differences, readFormat } from "../scripts/audio-format.ts";
+import { readCatalog } from "../scripts/catalog.ts";
+import { advance, formatReport, probe, resultSchema } from "../scripts/monitor.ts";
+import type { Stream } from "../src/lib/catalog.ts";
+
+const expected: Stream = {
+  ...readCatalog()[0].stream,
+  codec: "FLAC",
+  bitDepth: 24,
+  sampleRate: 96000,
+  channels: 2,
+  container: "Ogg",
+};
+const observation = {
+  codec: "FLAC",
+  bitDepth: 24,
+  sampleRate: 96000,
+  channels: 2,
+  container: "Ogg",
+} as const;
+const native = Buffer.alloc(42);
+native.write("fLaC");
+native[7] = 34;
+// Packed 96 kHz, stereo, 24 bits. The low nibble belongs to the sample count.
+native.writeUInt32BE(0x1770037f, 18);
+function ogg(packet: Buffer) {
+  const page = Buffer.alloc(28);
+  page.write("OggS");
+  page[5] = 2;
+  page[26] = 1;
+  page[27] = packet.length;
+  return Buffer.concat([page, packet]);
+}
+const wrapped = ogg(Buffer.concat([Buffer.from("7f464c414301000001", "hex"), native]));
+const signal = new AbortController().signal;
+function source(bytes: Buffer) {
+  return Readable.from([bytes], { objectMode: false });
+}
+
+test("native and Ogg FLAC read only STREAMINFO even when all data arrives together", async () => {
+  for (const data of [native, wrapped]) {
+    const input = source(Buffer.concat([data, Buffer.from("sentinel")]));
+    assert.deepEqual(await readFormat(input, signal), {
+      ...observation,
+      container: data === native ? "Native FLAC" : "Ogg",
+    });
+    assert.equal(input.read(8).toString(), "sentinel");
+  }
+});
+test("fragmented headers, redirects and conflicting ICY information", async () => {
+  const response = Object.assign(new PassThrough(), {
+    statusCode: 200,
+    headers: { "content-type": "audio/ogg; codecs=flac", "icy-samplerate": "44100" },
+  });
+  const result = probe(expected, async (url) => {
+    if (url.search !== "?redirect")
+      return Object.assign(source(Buffer.alloc(0)), {
+        statusCode: 302,
+        headers: { location: "?redirect" },
+      }) as IncomingMessage;
+    return response as unknown as IncomingMessage;
+  });
+  for (let i = 0; i < wrapped.length; i += 3) {
+    response.write(wrapped.subarray(i, i + 3));
+    await new Promise((r) => setImmediate(r));
+  }
+  const parsed = resultSchema.parse(await result);
+  assert.equal(parsed.outcome, "ok");
+  assert.deepEqual(parsed.format, observation);
+  assert.equal(response.destroyed, true);
+  assert.equal(formatReport([expected], [parsed]).matched, 1);
+});
+test("truncated, invalid, padded or stalled identification metadata stays unverified", async () => {
+  const invalid = Buffer.from(native);
+  invalid[7] = 33;
+  const badOgg = Buffer.from(wrapped);
+  badOgg[5] = 0;
+  const badRate = Buffer.from(native);
+  badRate.fill(0, 18, 22);
+  for (const data of [
+    Buffer.alloc(0),
+    native.subarray(0, 8),
+    wrapped.subarray(0, 76),
+    Buffer.from("FFFF"),
+    invalid,
+    badOgg,
+    badRate,
+  ]) {
+    assert.equal(await readFormat(source(data), signal), undefined);
+  }
+  const input = new PassThrough();
+  const controller = new AbortController();
+  const pending = readFormat(input, controller.signal);
+  controller.abort();
+  assert.equal(await pending, undefined);
+  input.destroy();
+});
+test("check every supplied field, ignore unknown channels and container", () => {
+  const different = {
+    ...observation,
+    bitDepth: 16,
+    sampleRate: 44100,
+    channels: 1,
+    container: "Native FLAC",
+  } as const;
+  assert.deepEqual(differences(expected, different), [
+    "bit depth 24 → 16 bits",
+    "sample rate 96000 → 44100 Hz",
+    "channels 2 → 1",
+    "container Ogg → Native FLAC",
+  ]);
+  assert.deepEqual(differences({ ...expected, channels: null, container: undefined }, different).length, 2);
+});
+test("known Ogg codec changes trigger review and never become URL failures", async () => {
+  for (const [codec, tag, length] of [
+    ["Opus", "OpusHead", 19],
+    ["Vorbis", "\x01vorbis", 30],
+  ] as const) {
+    const packet = Buffer.alloc(length);
+    packet.write(tag);
+    const format = await readFormat(source(ogg(packet)), signal);
+    assert.deepEqual(format, { codec, container: "Ogg" });
+    const result = resultSchema.parse({ id: expected.id, url: expected.url, outcome: "ok", format });
+    const report = formatReport([expected], [result]);
+    assert.equal(report.mismatches, 1);
+    assert(report.markdown.includes(`codec FLAC → ${codec}`));
+    assert.deepEqual(advance({ lastRun: "", failures: [] }, "run", 0, [expected], [result])?.failures, []);
+  }
+});
+test("distinguish unavailable streams and unknown format from mismatches", () => {
+  const rows = [expected, { ...expected, id: "other" }, { ...expected, id: "third" }];
+  const report = formatReport(rows, [
+    { id: expected.id, url: expected.url, outcome: "ok" },
+    { id: "other", url: expected.url, outcome: "denied" },
+    { id: "third", url: expected.url, outcome: "ok", format: { ...observation, sampleRate: 48000 } },
+  ]);
+  assert.equal(report.matched, 0);
+  assert.equal(report.unknown, 1);
+  assert.equal(report.mismatches, 1);
+  assert.equal(report.skipped, 1);
+  assert(report.markdown.includes("96000 → 48000 Hz"));
+});
+
+test("generic binary responses need a valid identification header and a successful HTTP status", async () => {
+  for (const [statusCode, bytes, outcome] of [
+    [200, wrapped, "ok"],
+    [206, native, "ok"],
+    [200, Buffer.from("FFFF"), "unexpected"],
+    [404, native, "404"],
+  ] as const) {
+    const result = await probe(
+      expected,
+      async () =>
+        Object.assign(source(bytes), {
+          statusCode,
+          headers: { "content-type": "application/octet-stream" },
+        }) as IncomingMessage,
+    );
+    assert.equal(result.outcome, outcome);
+    assert.equal(result.format?.codec, outcome === "ok" ? "FLAC" : undefined);
+  }
+});

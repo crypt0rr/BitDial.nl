@@ -1,0 +1,28 @@
+{
+  "name": "SECTOR Terra",
+  "country": "RU",
+  "genres": ["Electronic"],
+  "languages": [],
+  "website": "https://sectorradio.com",
+  "network": "SECTOR",
+  "streams": [
+    {
+      "id": "sector-terra-flac",
+      "url": "http://89.223.45.5:8000/terra-flac",
+      "codec": "FLAC",
+      "bitDepth": 24,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

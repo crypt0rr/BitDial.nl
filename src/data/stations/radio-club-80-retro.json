@@ -1,0 +1,28 @@
+{
+  "name": "Radio Club 80 Retro",
+  "country": "CL",
+  "genres": ["Retro"],
+  "languages": ["Spanish"],
+  "website": "https://stations.radioclub80.cl",
+  "network": "Radio Club 80",
+  "streams": [
+    {
+      "id": "radio-club-80-retro-flac",
+      "url": "https://stream.radioclub80.cl:8022/retro80.flac",
+      "codec": "FLAC",
+      "bitDepth": 24,
+      "sampleRate": 192000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

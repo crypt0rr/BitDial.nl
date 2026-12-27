@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
+import { Readable } from "node:stream";
+import test from "node:test";
+import { readCatalog } from "../scripts/catalog.ts";
+import { probe, type Result } from "../scripts/monitor.ts";
+import { suggest } from "../scripts/suggestion.ts";
+import type { Station, Stream } from "../src/lib/catalog.ts";
+
+const url = "https://radio.example.org:8000/Mix.flac";
+const fields = [
+  ...readFileSync(".github/ISSUE_TEMPLATE/stream.yml", "utf8").matchAll(/^ +label: (.*)$/gm),
+].map((m) => m[1]);
+function form(name = "Écho FM", address = url, replaces = "_No response_") {
+  const values = [name, address, replaces, "Editorial details do not belong in the generated file."];
+  return fields.map((label, i) => `### ${label}\n\n${values[i]}`).join("\n\n");
+}
+const stream: Stream = {
+  ...readCatalog()[0].stream,
+  id: "original",
+  url: "https://radio.example.org/old",
+  restriction: "Germany only",
+  redirectsToHttp: true,
+  bitrate: { mode: "typical", kbps: 1000, source: "https://radio.example.org" },
+};
+const other = { ...stream, id: "other", url: "https://radio.example.org/other" };
+const station: Station = {
+  name: "Original",
+  country: "DE",
+  website: null,
+  languages: ["German"],
+  genres: ["Jazz"],
+  streams: [stream, other],
+};
+const path = "src/data/stations/stable-name.json";
+const files = new Map([[station, path]]);
+const format = { codec: "FLAC", container: "Ogg", channels: 2, sampleRate: 96000, bitDepth: 24 } as const;
+
+test("new station from form fields uses the FLAC header and flags HTTP redirects", async () => {
+  const header = Buffer.alloc(42);
+  header.write("fLaC");
+  header[7] = 34;
+  header.writeUInt32BE(0x1770037f, 18);
+  const proposal = await suggest(form().replaceAll("\n", "\r\n"), files, (s) =>
+    probe(s, async (address) => {
+      const redirect = address.protocol === "https:";
+      return Object.assign(Readable.from(redirect ? [] : [header], { objectMode: false }), {
+        statusCode: redirect ? 302 : 200,
+        headers: redirect ? { location: "http://radio.example.org/live" } : { "content-type": "audio/flac" },
+      }) as IncomingMessage;
+    }),
+  );
+  assert.equal(proposal.path, "src/data/stations/echo-fm.json");
+  assert.equal(proposal.station.name, "Écho FM");
+  assert.equal(proposal.station.country, null);
+  const [created] = proposal.station.streams;
+  assert.equal(created.id, "echo-fm-flac");
+  assert.equal(created.url, url);
+  assert.equal(created.redirectsToHttp, true);
+  assert.equal(created.container, "Native FLAC");
+  assert.equal(created.sampleRate, 96000);
+  assert.equal(created.bitDepth, 24);
+  assert.equal(created.channels, 2);
+  assert.equal(created.source.kind, "measured");
+  assert.match(created.source.verified ?? "", /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(proposal.message, /96\/192/);
+  assert.doesNotMatch(JSON.stringify(proposal), /Editorial details/);
+});
+
+test("replacement targets the stable path and one variant, clearing old URL evidence", async () => {
+  const proposal = await suggest(form(station.name, url, stream.id), files, async (s) => ({
+    ...s,
+    outcome: "ok",
+    format,
+  }));
+  assert.equal(proposal.path, path);
+  const [replacement, untouched] = proposal.station.streams;
+  assert.deepEqual(untouched, other);
+  assert.equal(replacement.id, stream.id);
+  assert.equal(replacement.url, url);
+  assert.equal(replacement.container, "Ogg");
+  assert.equal(replacement.restriction, stream.restriction);
+  assert.deepEqual(replacement.bitrate, { mode: "variable" });
+  assert.equal(replacement.redirectsToHttp, undefined);
+  assert.deepEqual(proposal.station.genres, station.genres);
+  assert.equal(stream.redirectsToHttp, true);
+});
+
+test("unsafe, duplicate and ambiguous suggestions cannot trigger a request", async () => {
+  const archived: Station = {
+    ...station,
+    name: "Old",
+    streams: [
+      {
+        ...other,
+        id: "gone",
+        url: "https://radio.example.org/gone",
+        status: "archived",
+        archive: { date: "2026-01-01", reason: "Gone" },
+      },
+    ],
+  };
+  const catalog = new Map(files).set(archived, "src/data/stations/old.json");
+  for (const body of [
+    "",
+    "Not a form",
+    form("One\nTwo"),
+    form("New", url, "../arbitrary"),
+    form("Other", url, stream.id),
+    form("Original"),
+    form("Stable name"),
+    form("Old", url, "gone"),
+    form("New", archived.streams[0].url),
+    form("New", "https://RADIO.example.org:443/other"),
+    form("New", "http://127.0.0.1/"),
+    form("New", "https://user:pass@radio.example.org/live"),
+    form("New", `${url}?access_token=secret`),
+    form("New", `${url}\n### Stream URL\n\nhttp://unsafe.example.org`),
+    form("New", `${url}\npath=other`),
+    form("..."),
+  ]) {
+    const result = await suggest(body, catalog, async () => assert.fail("unexpected network request"));
+    assert.equal(result.path, undefined);
+  }
+});
+
+test("unavailable, unverifiable and unsupported streams get feedback without a patch", async () => {
+  const observations: Pick<Result, "outcome" | "format">[] = [
+    { outcome: "denied" },
+    { outcome: "unexpected" },
+    { outcome: "ok" },
+    { outcome: "ok", format: { codec: "Opus", container: "Ogg" } },
+    { outcome: "ok", format: { ...format, sampleRate: 32000 } },
+  ];
+  for (const observation of observations) {
+    const result = await suggest(form(), files, async (s) => ({ ...s, ...observation }));
+    assert.equal(result.station, undefined);
+    assert.ok(result.message);
+  }
+});

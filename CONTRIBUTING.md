@@ -1,0 +1,36 @@
+# Contributing to BitDial.nl
+
+## Suggest a stream on GitHub
+
+- **New station** — [open the suggestion form](https://github.com/crypt0rr/BitDial.nl/issues/new?template=stream.yml). Enter the station name and the direct URL you would paste into a music player.
+- **Replacement URL** — expand the station on BitDial.nl and choose **Suggest a new URL**. The form fills in the station and stream ID. Paste the new link.
+- **Broken stream without a replacement** — choose **Report a problem** in the station details.
+
+Submit one stream per issue. Use permanent, public links and leave out credentials or access tokens. If you have a broadcaster page or know of listening restrictions, add them to **Additional details**.
+
+You can leave the audio specifications to the reviewer. Once a maintainer [approves the check](docs/maintenance.md#review-a-stream-suggestion), the workflow can open a pull request and link it on your issue. Regional blocks and unfamiliar formats may need manual review. No fork or local setup is required to suggest a stream.
+
+## Editing stations
+
+Copy [an example station](src/data/stations/munich-vinyl-radio.json) to a unique lowercase, hyphenated JSON filename in [the catalog](src/data/stations/). Use one file per channel and one entry in `streams` per variant. The [schema and playlist rules](src/lib/catalog.ts) are shared by the build and validation tools.
+
+- Keep stream IDs stable and unique even if the broadcaster changes the URL. Publish only public, credential-free HTTP(S) addresses. Keep ports, paths and capitalization intact.
+- Use an ISO two-letter country code for the broadcaster and a separate `restriction` for geographical limits. Enter `null` for an unknown country, website or channel count and empty arrays for unknown genres or languages.
+- Use integer Hz and bits per sample. For FLAC, use `{"mode":"variable"}` unless a sourced typical or measured bitrate is available. Measured values require kbps, source, measurement duration in seconds and date.
+- Record where the audio specifications came from in `source`. Use `supplied`, `broadcaster` or `measured`. Add `verified` in YYYY-MM-DD format only after checking the specifications.
+- To withdraw a variant, set `status` to `archived` and include `archive` with `date` and `reason`. The build omits archived entries. Remove the archive metadata to republish.
+
+The initial catalog comes from the supplied Lossless-Radio playlist. Genre and country tags are editorial metadata. Some examples of station references are [BluesWave](https://blueswave.radio/fm223/radiochannel/blueswave-radio-flac/), [RadioTEDU](https://radiotedu.com/en/), [Radio Club 80](https://stations.radioclub80.cl/) and [Radio Calico](https://www.radio-calico.com/radio-calico/). The [26 December 2026 format checks](docs/stream-check-2026-12-26.md) document both the original observations and later changes. The expanded details show the format source, verification date and known access limits. Recheck the format and any HTTP redirects when changing a URL. Clear stale verification dates and redirect flags until confirmed.
+
+## Test a pull request
+
+After [local setup](README.md#run-locally), install Chromium once and run the checks from the repository root.
+
+```sh
+npx playwright install chromium
+npm run validate
+```
+
+Validation covers formatting, lint, type checks, unit tests, the static build and Chromium tests against local Wrangler. It works without a Cloudflare login or access to stream hosts. Run `npm run format` to apply formatting. The build generates the site and playlists in `dist/`.
+
+For a quick manual check, open [the local directory](http://127.0.0.1:4321/), press **/** to search, and try the [Retro filter](http://127.0.0.1:4321/?preset=hi&q=retro) or [jazz stations](http://127.0.0.1:4321/?genre=Jazz). Check that copying a URL and downloading an M3U work for your station.

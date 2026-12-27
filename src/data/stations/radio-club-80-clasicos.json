@@ -1,0 +1,29 @@
+{
+  "name": "Radio Club 80 Clásicos",
+  "country": "CL",
+  "genres": ["Oldies"],
+  "languages": ["Spanish"],
+  "website": "https://stations.radioclub80.cl",
+  "network": "Radio Club 80",
+  "streams": [
+    {
+      "id": "radio-club-80-clasicos-flac",
+      "url": "https://stream.radioclub80.cl:8002/clasicos80.flac",
+      "codec": "FLAC",
+      "bitDepth": 24,
+      "sampleRate": 192000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg",
+      "note": "Format varied on 2026-12-26. The stream reported 24-bit / 192 kHz at 17:44 UTC and 16-bit / 44.1 kHz at 21:32 UTC."
+    }
+  ]
+}

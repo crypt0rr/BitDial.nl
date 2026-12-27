@@ -1,0 +1,27 @@
+{
+  "name": "JB Radio 2",
+  "country": "CA",
+  "genres": ["Rock", "Blues"],
+  "languages": [],
+  "website": "https://jbradio2.ca",
+  "streams": [
+    {
+      "id": "jb-radio-2-flac",
+      "url": "https://mediacp.jb-radio.net:8001/flac",
+      "codec": "FLAC",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-26"
+      },
+      "status": "published",
+      "container": "Ogg"
+    }
+  ]
+}

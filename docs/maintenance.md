@@ -1,0 +1,96 @@
+# GitHub and Cloudflare
+
+[GitHub Actions](../.github/workflows/validate.yml) builds and tests BitDial, then deploys the validated files to **Cloudflare Workers Static Assets**. [Wrangler](../wrangler.jsonc) creates or updates the Worker named `bitdial` and attaches `bitdial.nl`. Leave Cloudflare's own Git integration disconnected to avoid a second deployment pipeline.
+
+## Prepare for the first release
+
+### 1. Create the production environment in GitHub
+
+1. Open [Settings → Environments](https://github.com/crypt0rr/BitDial.nl/settings/environments), select **New environment**, enter `production` and click **Configure environment**.
+2. Under **Deployment branches and tags**, choose **Selected branches and tags**. Add a **Branch** rule for exactly `main`. Leave required environment reviewers off for automatic deployment after PR review. [GitHub environment settings](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+3. Open [Settings → Secrets and variables → Actions → Variables](https://github.com/crypt0rr/BitDial.nl/settings/variables/actions). Add a **repository variable** named `DEPLOY_ENABLED` with value `false`. GitHub checks this before starting the deployment job. Leave it off through the first approved merge.
+
+### 2. Connect Cloudflare
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), select the account that owns `bitdial.nl`. Confirm the zone is **Active**. Check **DNS → Records** and **Workers & Pages** for an existing site or Worker on that hostname before continuing. The [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) supplies the root DNS record and certificate automatically. Leave the root hostname free for Wrangler.
+2. Press **Ctrl+K** or **Cmd+K** and select [Copy account ID](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/). Save it as `CLOUDFLARE_ACCOUNT_ID` under **production → Environment secrets → Add environment secret** in GitHub. The zone ID is a separate value.
+3. Open [Cloudflare Account API tokens](https://dash.cloudflare.com/?to=/:account/api-tokens). Choose **Create token → Permission policies → Edit Cloudflare Workers** and name it `BitDial GitHub deploy`. Restrict it to the owning account and the `bitdial.nl` domain. Keep Workers Scripts and Workers Routes edit permissions. BitDial uses no KV or R2 storage. Review the [Workers CI setup](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) before creating the token.
+4. Save the token value as a second **production environment secret** named `CLOUDFLARE_API_TOKEN`. Keep credentials out of Git, logs and chat.
+
+### 3. Require validation before merging
+
+1. Open a PR containing the site and workflows. Wait for **Validate and deploy → validate** to pass. The PR job builds the site, runs tests and checks the deployment bundle with `npx wrangler deploy --dry-run`. A skipped **deploy** job is expected.
+2. Open [Settings → Branches](https://github.com/crypt0rr/BitDial.nl/settings/branches) and edit the existing `main` protection rule. Keep the PR requirement, enable **Require status checks to pass before merging**, select **validate** from GitHub Actions and save. Leave **deploy** out of the required checks because it only runs on `main`. If the check is missing, verify a [recent successful run](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+3. Review the site and approve the release before merging. A PR requirement with zero required approvals allows a solo maintainer to merge their own PR. Require one approval if a second reviewer is available and independent review is desired.
+
+### 4. Publish and verify
+
+1. After the approved merge, confirm validation on `main` is green. When ready to publish, change the [repository variable](https://github.com/crypt0rr/BitDial.nl/settings/variables/actions) `DEPLOY_ENABLED` to `true`. Changing the variable alone does not run a deployment.
+2. In [Actions → Validate and deploy](https://github.com/crypt0rr/BitDial.nl/actions/workflows/validate.yml), select **Run workflow**, choose `main` and confirm. [Manual runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) become available after the workflow is on the default branch.
+3. Confirm **validate** and **deploy** both pass. The last step compares the public homepage and three playlists with the build. Open [BitDial.nl](https://bitdial.nl/) and try a playlist download. If initial verification fails, check the custom domain and certificate in Cloudflare before retrying. A failed verification can occur after publication.
+4. Leave `DEPLOY_ENABLED=true` for subsequent merges. Each push to `main` must pass validation and still be the latest revision at the release check. Set the variable to `false` to pause future deployments. The existing site stays online.
+
+### Optional www redirect
+
+Once the root site works, configure `www.bitdial.nl` in the same zone. Check for an existing `www` record first. For an unused redirect-only hostname, add a **proxied** A record named `www` pointing to the [placeholder address](https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/) `192.0.2.0`.
+
+Under **Rules → Overview → Create rule → Redirect Rule**, use [Cloudflare's wildcard redirect](https://developers.cloudflare.com/rules/url-forwarding/examples/redirect-www-to-root/) with request URL `http*://www.bitdial.nl/*`, target `https://bitdial.nl/${2}`, status **301** and **Preserve query string** enabled. The second wildcard captures the path. Test that `https://www.bitdial.nl/?genre=Jazz` keeps the filter.
+
+## Configure the GitHub App
+
+The site can deploy without this App. Configure it for automatic review PRs from suggestions or scheduled checks.
+
+1. [Register a GitHub App](https://github.com/settings/apps/new) under the repository owner's account. Choose a unique name, use the repository URL as the homepage, leave callback URLs blank, deselect **Active** under Webhook and choose **Only on this account**. [Registration guide](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+2. Under **Repository permissions**, grant **Contents** and **Pull requests** each **Read and write**. Leave other optional permissions off. Create the App, then [install it](https://docs.github.com/en/apps/using-github-apps/installing-your-own-github-app) with **Install App → Only select repositories → BitDial.nl**.
+3. On the App's **General** page, copy the numeric **App ID** into the [repository variable](https://github.com/crypt0rr/BitDial.nl/settings/variables/actions) `MONITOR_APP_ID`. Under **Private keys**, [generate a private key](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps). Save the complete PEM text with its header, footer and line breaks in the [repository secret](https://github.com/crypt0rr/BitDial.nl/settings/secrets/actions) `MONITOR_APP_PRIVATE_KEY`.
+4. Keep the default Actions token read-only. The workflows request issue permissions per job and use the [App installation token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) to open PRs that trigger normal CI. No automatic approval or merge is needed.
+
+## Enable automation
+
+Enable GitHub Issues and add these [repository variables](https://github.com/crypt0rr/BitDial.nl/settings/variables/actions) one at a time. Unset switches default to off.
+
+- **`SUGGESTIONS_ENABLED=true`** enables [maintainer-approved checks](../.github/workflows/suggestion.yml). Create the [label](https://github.com/crypt0rr/BitDial.nl/labels) `check-stream` first. The App opens a PR when a suggestion passes validation.
+- **`MONITOR_ENABLED=true`** enables [scheduled availability and audio checks](../.github/workflows/monitor.yml). Run **Stream availability and audio specifications** manually on `main` once and review the **BitDial stream availability** issue.
+- **`FORMAT_PROPOSALS=true`** and **`ARCHIVE_PROPOSALS=true`** independently enable monitor PRs. Both require the monitor and the App. Review the report before enabling either switch.
+
+[Renovate](https://docs.renovatebot.com/getting-started/installing-onboarding/) runs separately. If using the hosted App, grant it access to this repository and keep [the configuration](../renovate.json) in Git. Review the Node version rule when adopting the next LTS major. The current Astro checker requires TypeScript 6. The SVGO overrides select patched versions of its CSS selector dependencies until upstream adopts them.
+
+## Review a stream suggestion
+
+Enable Issues. GitHub makes [issue templates](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/configuring-issue-templates-for-your-repository) and [issue event workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issues) available from the default branch. The form works independently of the optional checker.
+
+1. Review the submitted address against the broadcaster's information. Check for credentials, temporary links, regional restrictions and the correct replacement ID. Apply `check-stream` only after review. Opening or editing an issue alone never starts a request.
+2. The checker uses the issue text from the label event. It checks for duplicate URLs, ambiguous names and invalid targets before contacting a stream. It validates public destinations on redirects and reads FLAC format metadata. If the result is supported, it prepares one station JSON change and runs `npm run validate` against it.
+3. After validation, a separate job reconstructs the station file from the approved form and measured format. It confirms the file matches the validated edit and checks that `main` and the issue are still current. The App opens a PR from a `bitdial-suggestion/` branch and the checker replies on the issue with the PR number.
+4. Review the [catalog fields](../CONTRIBUTING.md#editing-stations), add missing metadata and check restrictions and notes. Wait for the PR checks and human approval. The workflow never merges. Merging the PR closes the suggestion issue.
+
+If the issue changes or `main` moves during validation, review the latest suggestion and remove and reapply the label. Closed or unlabeled issues are skipped. A recheck links to any existing open suggestion PR for that issue and preserves reviewer edits. To regenerate from a revised submission, close the old PR first and reapply the label.
+
+With `MONITOR_APP_ID` unset, the checker offers a downloadable patch for 14 days. A configured App with missing credentials reports an error in the workflow.
+
+New stations start with unknown editorial fields. Replacements retain the stream ID, other variants and station details. The check refreshes format and redirect evidence and resets bitrate to variable. The issue's free-form details stay out of generated changes. Additional variants, restricted streams and unsupported formats need a manual decision.
+
+## Reading the scheduled report
+
+The monitor checks published URLs from `main` at 00:17, 06:17, 12:17 and 18:17 UTC. Manual runs use the same checks. PR validation uses synthetic headers only.
+
+Each scan reads the [FLAC STREAMINFO metadata](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.2) for native FLAC or [Ogg FLAC](https://www.rfc-editor.org/rfc/rfc9639.html#section-10.1). It compares codec, bit depth and sample rate, plus channel count and container when present in the catalog. Only structured observations are saved in the run artifact. The check cannot measure variable bitrate, sustained playback or the resolution of the original recording.
+
+The Actions summary and the **BitDial stream availability** issue list four outcomes.
+
+- **Matched** means the observed format agrees with all declared fields.
+- **Mismatched** lists the expected and observed values for review. A switch to Ogg Opus or Vorbis is also flagged.
+- **Unverified** means the endpoint returned media headers but the format metadata was missing, unsupported or unreadable.
+- **Unavailable or skipped** means availability checks prevented a format check. See the tracking issue for the reason.
+
+Mismatches and unverified formats produce an Actions warning. They never trigger archive proposals or write directly to the catalog. Review differences against the broadcaster’s information before editing the catalog. A clean subsequent check clears the warning in the tracking issue.
+
+### Format change proposals
+
+With `FORMAT_PROPOSALS=true`, the monitor proposes a change after at least **29 consecutive identical observations spanning seven days**. The first reading starts the clock. Report-only observations count toward the threshold. A gap longer than 12 hours, an unavailable or unreadable response, a changed URL, a revised catalog format or a different observation restarts the streak. Incomplete scans and widespread outages pause processing.
+
+Each proposal updates only the affected stream’s supported FLAC fields and verification evidence. The PR lists differences, affected playlists and observation dates. Unsupported formats and codec changes stay advisory. If the streak ends, the bot closes its outdated proposal. Closing a PR manually suppresses further proposals for that streak. Normal validation and human review apply before merge.
+
+### Archive proposals
+
+Five consecutive 404/410 checks over at least 24 hours qualify for a proposal after confirmation. Restricted feeds and ambiguous failures require review. Incomplete scans and widespread failures pause escalation. Closing the tracking issue resets history. See the [website plan](../PLAN.md) for the selection rules and review policy.

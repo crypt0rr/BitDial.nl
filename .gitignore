@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.astro/
+.wrangler/
+playwright-report/
+test-results/
+.env*
+.dev.vars*
+*.log
+/history.json
+/results.json
