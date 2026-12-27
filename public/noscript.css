@@ -1,0 +1,4 @@
+.js {
+  /* biome-ignore lint/complexity/noImportantStyles: Hide all script-only controls even when later ID selectors set display. */
+  display: none !important;
+}
