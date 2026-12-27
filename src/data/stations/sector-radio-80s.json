@@ -1,0 +1,28 @@
+{
+  "name": "SECTOR Radio - 80s",
+  "network": "SECTOR",
+  "genres": ["80s", "Pop", "Rock", "Disco", "Eurodance"],
+  "languages": ["English", "Russian"],
+  "country": "RU",
+  "website": "https://sectorradio.com",
+  "streams": [
+    {
+      "id": "sector-radio-80s-flac",
+      "url": "http://89.223.45.5:8000/geny-flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 24,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-27"
+      },
+      "status": "published"
+    }
+  ]
+}
