@@ -35,22 +35,41 @@ type Suggestion =
   | { message: string; path?: never; station?: never; observation?: never }
   | { message: string; path: string; station: Station; observation: z.infer<typeof observationSchema> };
 
-// GitHub renders issue form inputs as Markdown. Only accept the three single-line
-// fields in order. Never use free-form background information as catalog data.
+// Accept the original form and the expanded form. Only named, single-line
+// inputs become catalog data. Additional details are for reviewers.
 function readForm(body: string) {
-  const [start, name, url, replaces, details, ...extra] = body.replaceAll("\r\n", "\n").split(/^### /m);
-  if (start.trim() || extra.length || !details?.startsWith("Additional details\n")) return;
-  function field(section: string, label: string) {
-    if (!section?.startsWith(`${label}\n`)) return;
-    const value = section.slice(label.length).trim();
+  const sections = body.replaceAll("\r\n", "\n").split(/^### /m);
+  if (sections.shift()?.trim() || !sections.pop()?.startsWith("Additional details\n")) return;
+  const labels = ["Station name", "Stream URL", "Replaces stream ID"];
+  if (sections.length !== labels.length) labels.push("Country", "Genres", "Network", "Website", "Languages");
+  if (sections.length !== labels.length) return;
+  const values: string[] = [];
+  for (const [i, label] of labels.entries()) {
+    if (!sections[i].startsWith(`${label}\n`)) return;
+    const value = sections[i].slice(label.length).trim();
     if (value.includes("\n")) return;
-    return value === "_No response_" ? "" : value;
+    values.push(value === "_No response_" ? "" : value);
   }
-  const station = field(name, "Station name");
-  const stream = field(url, "Stream URL");
-  const id = field(replaces, "Replaces stream ID");
-  if (station && stream && id !== undefined) return { name: station, url: stream, replaces: id };
+  const [name, url, replaces, country, genres, network, website, languages] = values;
+  if (name && url) return { name, url, replaces, country, genres, network, website, languages };
 }
+
+function tags(value = "") {
+  const unique = new Map<string, string>();
+  for (const item of value.split(",")) {
+    const tag = item.trim();
+    if (tag && !unique.has(tag.toLowerCase())) unique.set(tag.toLowerCase(), tag);
+  }
+  return [...unique.values()];
+}
+
+function hasPrivateQuery(url: URL) {
+  return [...url.searchParams.keys()].some((key) =>
+    /token|password|signature|secret|auth|^key$|api[-_]?key/i.test(key),
+  );
+}
+
+const metadataSchema = stationSchema.omit({ name: true, streams: true });
 
 function slug(name: string) {
   return name
@@ -79,11 +98,7 @@ export async function suggest(
   if (url.length > 2048 || !publicURL(url))
     return { message: "Please provide a public HTTP or HTTPS stream URL without credentials." };
   const address = new URL(url);
-  if (
-    [...address.searchParams.keys()].some((key) =>
-      /token|password|signature|secret|auth|^key$|api[-_]?key/i.test(key),
-    )
-  )
+  if (hasPrivateQuery(address))
     return {
       message:
         "This link may contain a private key or token. Please remove it and supply a permanent public URL.",
@@ -120,6 +135,30 @@ export async function suggest(
       message:
         "A station, file or stream with this name already exists. For a replacement, use “Suggest a new URL” in its details. Additional variants need manual review.",
     };
+
+  const { country, genres, languages, website, network } = replaces ? {} : input;
+  const metadata = metadataSchema.safeParse({
+    country: country?.toUpperCase() || null,
+    genres: tags(genres),
+    languages: tags(languages),
+    website: website || null,
+    ...(network && { network }),
+  });
+  if (!metadata.success) {
+    const field = metadata.error.issues[0].path[0];
+    if (field === "country")
+      return { message: "Use a two-letter country code such as NL or leave Country blank." };
+    if (field === "website")
+      return {
+        message: "Provide a public HTTP or HTTPS website without credentials or leave Website blank.",
+      };
+    return {
+      message:
+        "Check Genres, Languages and Network. Use short single-line values and separate tags with commas. Avoid vertical bars in tags.",
+    };
+  }
+  if (metadata.data.website && hasPrivateQuery(new URL(metadata.data.website)))
+    return { message: "Remove private tokens from the station website or leave Website blank." };
 
   const {
     outcome,
@@ -163,7 +202,7 @@ export async function suggest(
         ...existing.station,
         streams: existing.station.streams.map((s) => (s.id === id ? { ...s, ...stream } : s)),
       }
-    : { name, country: null, genres: [], languages: [], website: null, streams: [stream] };
+    : { name, ...metadata.data, streams: [stream] };
   stationSchema.parse(station);
   published([...stations.filter((s) => s !== existing?.station), station]);
   const affected = presets

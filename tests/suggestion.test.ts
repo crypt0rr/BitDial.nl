@@ -5,16 +5,27 @@ import { Readable } from "node:stream";
 import test from "node:test";
 import { readCatalog } from "../scripts/catalog.ts";
 import { probe, type Result } from "../scripts/monitor.ts";
-import { suggest } from "../scripts/suggestion.ts";
+import { stationEdit, suggest } from "../scripts/suggestion.ts";
 import type { Station, Stream } from "../src/lib/catalog.ts";
 
 const url = "https://radio.example.org:8000/Mix.flac";
 const fields = [
   ...readFileSync(".github/ISSUE_TEMPLATE/stream.yml", "utf8").matchAll(/^ +label: (.*)$/gm),
 ].map((m) => m[1]);
-function form(name = "Écho FM", address = url, replaces = "_No response_") {
-  const values = [name, address, replaces, "Editorial details do not belong in the generated file."];
-  return fields.map((label, i) => `### ${label}\n\n${values[i]}`).join("\n\n");
+function form(
+  name = "Écho FM",
+  address = url,
+  replaces = "_No response_",
+  metadata: Record<string, string> = {},
+) {
+  const values: Record<string, string> = {
+    "Station name": name,
+    "Stream URL": address,
+    "Replaces stream ID": replaces,
+    ...metadata,
+    "Additional details": "Editorial details do not belong in the generated file.",
+  };
+  return fields.map((label) => `### ${label}\n\n${values[label] ?? "_No response_"}`).join("\n\n");
 }
 const stream: Stream = {
   ...readCatalog()[0].stream,
@@ -68,12 +79,69 @@ test("new station from form fields uses the FLAC header and flags HTTP redirects
   assert.doesNotMatch(JSON.stringify(proposal), /Editorial details/);
 });
 
+test("the issue template populates the exact station file reconstructed for the PR", async () => {
+  const body = form("SECTOR Next", url, "_No response_", {
+    Country: "ru",
+    Genres: "90s, Dance, dance, ",
+    Network: "SECTOR",
+    Website: "https://sectorradio.com",
+    Languages: "English, Russian",
+  });
+  const result = await suggest(body, files, async () => ({ outcome: "ok", format }));
+  assert.ok(result.path);
+  const edit = stationEdit(result.path, result.station);
+  const { streams, ...metadata } = JSON.parse(edit.json.toString());
+  assert.equal(streams[0].url, url);
+  assert.deepEqual(metadata, {
+    name: "SECTOR Next",
+    country: "RU",
+    genres: ["90s", "Dance"],
+    network: "SECTOR",
+    website: "https://sectorradio.com",
+    languages: ["English", "Russian"],
+  });
+  const replay = await suggest(body, files, async () => ({ outcome: "ok", ...result.observation }));
+  assert.ok(replay.path);
+  assert.equal(stationEdit(replay.path, replay.station).digest, edit.digest);
+});
+
+test("original issues and blank optional fields produce the same station", async () => {
+  const legacy = `### Station name\n\nÉcho FM\n\n### Stream URL\n\n${url}\n\n### Replaces stream ID\n\n_No response_\n\n### Additional details\n\nGenre is 90s`;
+  const check = async () => ({ outcome: "ok" as const, format, verified: "2026-12-27" });
+  const result = await suggest(legacy, files, check);
+  assert.ok(result.station);
+  assert.deepEqual(result.station, (await suggest(form(), files, check)).station);
+  assert.deepEqual(result.station.genres, []);
+});
+
+test("invalid station metadata is rejected before probing", async () => {
+  for (const [label, value] of [
+    ["Country", "France"],
+    ["Website", "http://localhost/"],
+    ["Website", "https://user:pass@radio.example.org"],
+    ["Website", "https://radio.example.org/?token=private"],
+    ["Genres", "Rock|Jazz"],
+    ["Network", "a".repeat(161)],
+    ["Languages", "Dutch\n### Website\n\nhttps://radio.example.org"],
+  ]) {
+    const result = await suggest(form(undefined, url, undefined, { [label]: value }), files, async () =>
+      assert.fail("unexpected request"),
+    );
+    assert.equal(result.path, undefined);
+    assert.ok(result.message);
+  }
+});
+
 test("replacement targets the stable path and one variant, clearing old URL evidence", async () => {
-  const proposal = await suggest(form(station.name, url, stream.id), files, async (s) => ({
-    ...s,
-    outcome: "ok",
-    format,
-  }));
+  const proposal = await suggest(
+    form(station.name, url, stream.id, { Genres: "Pop", Network: "Other", Country: "NL" }),
+    files,
+    async (s) => ({
+      ...s,
+      outcome: "ok",
+      format,
+    }),
+  );
   assert.equal(proposal.path, path);
   const [replacement, untouched] = proposal.station.streams;
   assert.deepEqual(untouched, other);
@@ -84,6 +152,8 @@ test("replacement targets the stable path and one variant, clearing old URL evid
   assert.deepEqual(replacement.bitrate, { mode: "variable" });
   assert.equal(replacement.redirectsToHttp, undefined);
   assert.deepEqual(proposal.station.genres, station.genres);
+  assert.equal(proposal.station.country, station.country);
+  assert.equal(proposal.station.network, undefined);
   assert.equal(stream.redirectsToHttp, true);
 });
 
