@@ -6,7 +6,9 @@
 - **Replacement URL** — expand the station on BitDial.nl and choose **Suggest a new URL**. The form fills in the station and stream ID. Paste the new link.
 - **Broken stream without a replacement** — choose **Report a problem** in the station details.
 
-Submit one stream per issue. Use permanent, public links and leave out credentials or access tokens. If you have a broadcaster page or know of listening restrictions, add them to **Additional details**.
+Submit one stream per issue. Use permanent, public links and leave out credentials or access tokens. For a new station, fill in any known country code (such as `NL`), genres, network, website and languages. Separate multiple genres or languages with commas. These fields populate the proposed station file. URL replacements keep existing station details.
+
+Use **Additional details** for listening restrictions and notes for reviewers. This text stays on the issue.
 
 You can leave the audio specifications to the reviewer. Once a maintainer [approves the check](docs/maintenance.md#review-a-stream-suggestion), the workflow can open a pull request and link it on your issue. Regional blocks and unfamiliar formats may need manual review. No fork or local setup is required to suggest a stream.
 

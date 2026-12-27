@@ -11,6 +11,7 @@ body:
     id: station
     attributes:
       label: Station name
+      description: Include the channel name if the network has several stations.
       placeholder: Example Jazz
     validations:
       required: true
@@ -27,8 +28,43 @@ body:
     attributes:
       label: Replaces stream ID
       description: Leave blank for a new station. For a replacement, use “Suggest a new URL” in the station details to fill this in.
+  - type: markdown
+    attributes:
+      value: |
+        **New stations only** — Fill in the details you know. These fields appear in the proposed station file.
+        URL replacements keep the existing station metadata.
+  - type: input
+    id: country
+    attributes:
+      label: Country
+      description: Two-letter country code for the broadcaster.
+      placeholder: NL
+  - type: input
+    id: genres
+    attributes:
+      label: Genres
+      description: Separate multiple genres with commas.
+      placeholder: 90s, Dance
+  - type: input
+    id: network
+    attributes:
+      label: Network
+      description: Broadcaster or station group, if applicable.
+      placeholder: Example Radio
+  - type: input
+    id: website
+    attributes:
+      label: Website
+      description: Public station or broadcaster homepage.
+      placeholder: https://radio.example.org
+  - type: input
+    id: languages
+    attributes:
+      label: Languages
+      description: Separate multiple spoken languages with commas.
+      placeholder: Dutch, English
   - type: textarea
     id: context
     attributes:
       label: Additional details
-      description: A broadcaster page, genre, country, language or regional restrictions help us review your suggestion.
+      description: Mention regional restrictions or other notes for reviewers. This text stays on the issue.
