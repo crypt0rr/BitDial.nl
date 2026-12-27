@@ -15,6 +15,8 @@ test("each published row and every downloadable M3U agree with Git", async ({ pa
   for (const [name, items] of files) {
     const response = await request.get(`/playlists/${name}.m3u`);
     expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toMatch(/^audio\/x-mpegurl/i);
+    expect(response.headers()["x-content-type-options"]).toBe("nosniff");
     expect(response.headers()["content-disposition"]).toBe("attachment");
     const text = new TextDecoder("utf-8", { fatal: true }).decode(await response.body());
     const lines = text.trimEnd().split(/\r?\n/);
@@ -52,7 +54,7 @@ for (const width of [390, 1280]) {
       return route.abort();
     });
     await page.setViewportSize({ width, height: 850 });
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await context.grantPermissions(["clipboard-write"]);
     await page.goto("/");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await expect(page.locator("audio,video")).toHaveCount(0);
@@ -95,7 +97,10 @@ for (const width of [390, 1280]) {
     const row = page.locator("article").first();
     await row.locator(".copy").click();
     await expect(page.locator("#toast")).toHaveText("Stream URL copied");
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(entries.at(-1)?.stream.url);
+    // Verify a user-initiated paste without giving the site clipboard read access.
+    await search.press("ControlOrMeta+v");
+    await expect(search).toHaveValue(entries.at(-1)?.stream.url ?? "");
+    await search.fill("");
     await row.locator(".expand").click();
     await expect(row.locator(".details")).toBeVisible();
     const download = page.waitForEvent("download");

@@ -36,6 +36,32 @@ Once the root site works, configure `www.bitdial.nl` in the same zone. Check for
 
 Under **Rules → Overview → Create rule → Redirect Rule**, use [Cloudflare's wildcard redirect](https://developers.cloudflare.com/rules/url-forwarding/examples/redirect-www-to-root/) with request URL `http*://www.bitdial.nl/*`, target `https://bitdial.nl/${2}`, status **301** and **Preserve query string** enabled. The second wildcard captures the path. Test that `https://www.bitdial.nl/?genre=Jazz` keeps the filter.
 
+## Browser security headers
+
+Astro copies [the header rules](../public/_headers) to `dist/_headers`. [Cloudflare Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/headers/) applies them when serving files. The existing deploy workflow publishes them on merge. No new secrets, Worker code or dashboard rules are required. If a future Worker generates responses itself, set the relevant headers in that code too.
+
+| Header                       | Purpose and compatibility                                                                                                                                                                                                                                                                                      |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Content-Security-Policy      | Deny resources by default. Allow local scripts, stylesheets, fonts and images, including flags and artwork. Block inline scripts and styles, network APIs, workers, frames, plug-ins, base URL changes and form submissions. The help dialog closes locally. GitHub and station websites are navigation links. |
+| Permissions-Policy           | Disable camera, microphone, location, screen capture, payments, USB and clipboard reads. Limit clipboard writes and autoplay permission to this origin. Play still requires a listener action.                                                                                                                 |
+| Cross-Origin-Opener-Policy   | Isolate the page from unrelated cross-origin windows. External links need no opener access.                                                                                                                                                                                                                    |
+| Cross-Origin-Resource-Policy | Limit embedding of bundled `/_astro/` assets to the same origin. Keep public playlist downloads available to external players.                                                                                                                                                                                 |
+| X-Frame-Options              | Deny framing alongside CSP `frame-ancestors 'none'`.                                                                                                                                                                                                                                                           |
+| X-Content-Type-Options       | Keep `nosniff`. Playlists retain the `audio/x-mpegurl` type and attachment disposition.                                                                                                                                                                                                                        |
+| Referrer-Policy              | Keep `no-referrer` so filters and search terms stay out of requests to other sites.                                                                                                                                                                                                                            |
+
+The browser connects directly to HTTPS broadcasters, including redirects and custom ports. CSP allows HTTPS for media only. HTTP streams and known HTTP downgrades use external players. Avoid [COEP require-corp](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Embedder-Policy) because independent stations may omit cross-origin opt-in headers. Review CSP before enabling third-party scripts, analytics or Cloudflare features that inject code.
+
+Cloudflare already redirects HTTP to HTTPS and sends [Strict-Transport-Security](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/http-strict-transport-security/) with `max-age=15552000; includeSubDomains` on the apex and www. Keep HSTS at the zone level and maintain valid TLS on all subdomains. Avoid duplicate header rules or enabling preload as part of this deployment. The www redirect is handled separately at the edge.
+
+Run `npm run validate` to test the built site under Wrangler. After deployment, check the following responses for a single copy of each policy, the playlist attachment headers and the www redirect with its query intact. Astro development mode does not apply the Workers rules.
+
+```sh
+curl -fsSI https://bitdial.nl/
+curl -fsSI https://bitdial.nl/playlists/Lossless-Radio.m3u
+curl -fsSI 'https://www.bitdial.nl/?genre=Jazz'
+```
+
 ## Configure the GitHub App
 
 The site can deploy without this App. Configure it for automatic review PRs from suggestions or scheduled checks.

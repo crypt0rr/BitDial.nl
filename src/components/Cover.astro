@@ -16,17 +16,17 @@ interface Props {
 }
 const { id } = Astro.props;
 const hash = Array.from(id).reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0);
-const designs: [string, string, typeof Disc3][] = [
-  ["#21365a", "#1a75bc", WavesHorizontal],
-  ["#2a134b", "#8336da", Piano],
-  ["#9a2c01", "#fd8c26", EighthNote],
-  ["#ad2059", "#f75883", Disc3],
-  ["#153a41", "#19b5a1", AudioLines],
-  ["#26215b", "#6050fc", Orbit],
-  ["#2e1b4e", "#ff6854", Radio],
-  ["#234224", "#80b140", Headphones],
-  ["#142451", "#119edf", Sun],
-  ["#26222b", "#c13229", Guitar],
+const designs = [
+  WavesHorizontal,
+  Piano,
+  EighthNote,
+  Disc3,
+  AudioLines,
+  Orbit,
+  Radio,
+  Headphones,
+  Sun,
+  Guitar,
 ];
 const special: Record<string, number> = {
   "blueswave-radio-flac": 0,
@@ -36,10 +36,11 @@ const special: Record<string, number> = {
   "czech-radio-wave-flac": 4,
   "easyradio-flac": 5,
 };
-const [start, end, Icon] = designs[special[id] ?? hash % designs.length];
+const design = special[id] ?? hash % designs.length;
+const Icon = designs[design];
 ---
 
-<div class="cover" aria-hidden="true" style={`--start:${start};--end:${end}`}>
+<div class="cover" aria-hidden="true" data-design={design}>
   {id === "aidaradio-flac" ? (
     <svg viewBox="0 0 48 48" fill="none">
       <rect width="48" height="48" fill="#ff6058" />

@@ -1,0 +1,46 @@
+import { expect, test } from "@playwright/test";
+
+test("Workers serves the directory with restrictive browser policies", async ({ page, request }) => {
+  const violations: string[] = [];
+  page.on("console", (message) => {
+    if (/content security policy|permissions policy/i.test(message.text())) violations.push(message.text());
+  });
+  const response = await page.goto("/");
+  const headers = response?.headers() ?? {};
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["referrer-policy"]).toBe("no-referrer");
+  expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
+  const permissions = headers["permissions-policy"].split(/,\s*/);
+  for (const feature of ["microphone", "camera", "geolocation", "clipboard-read"]) {
+    expect(permissions).toContain(`${feature}=()`);
+  }
+  expect(permissions).toContain("clipboard-write=(self)");
+  const policy = headers["content-security-policy"].split(/;\s*/);
+  for (const directive of [
+    "default-src",
+    "frame-ancestors",
+    "object-src",
+    "base-uri",
+    "form-action",
+    "connect-src",
+  ]) {
+    expect(policy).toContain(`${directive} 'none'`);
+  }
+  for (const directive of ["script-src", "style-src", "img-src", "font-src"]) {
+    expect(policy).toContain(`${directive} 'self'`);
+  }
+  expect(policy).toContain("media-src https:");
+  await expect(page.locator("style, [style], script:not([src])")).toHaveCount(0);
+  await expect(page.locator(".cover").first()).toHaveCSS("background-image", /linear-gradient/);
+  const script = await page
+    .locator("script[src]")
+    .first()
+    .evaluate((el) => (el as HTMLScriptElement).src);
+  const asset = await request.get(script);
+  expect(asset.headers()["cross-origin-resource-policy"]).toBe("same-origin");
+  await page.locator("#help").click();
+  await page.locator("dialog button").click();
+  await expect(page.locator("dialog")).toBeHidden();
+  expect(violations).toEqual([]);
+});
