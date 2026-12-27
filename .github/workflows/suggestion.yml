@@ -117,7 +117,7 @@ jobs:
               elif [[ "$PROPOSAL" == "failure" ]]; then
                 echo "Validation passed, but the PR step failed. A maintainer can inspect the run logs."
               elif [[ -n "$FILE" && -n "$ARTIFACT" ]]; then
-                printf '\n[Review the edit](%s) to `%s` or [download the validated patch](%s) (ZIP, available for 14 days).\n' "$run" "$FILE" "$ARTIFACT"
+                printf '\n[Review the edit to %s](%s) or [download the validated patch](%s) (ZIP, available for 14 days).\n' "$FILE" "$run" "$ARTIFACT"
               fi
             fi
           } > feedback.md
