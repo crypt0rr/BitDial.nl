@@ -80,6 +80,12 @@ function slug(name: string) {
     .replace(/^-|-$/g, "");
 }
 
+// Keep catalog names literal in GitHub comments, even when they contain Markdown.
+function stationLabel(name: string) {
+  const ticks = "`".repeat(1 + Math.max(0, ...(name.match(/`+/g) ?? []).map((run) => run.length)));
+  return `${ticks} ${name} ${ticks}`;
+}
+
 type Check = (
   target: Pick<Result, "id" | "url">,
 ) => Promise<Pick<Result, "outcome" | "format" | "redirectsToHttp"> & { verified?: string }>;
@@ -105,12 +111,23 @@ export async function suggest(
     };
 
   const stations = [...files.keys()];
-  const streams = stations.flatMap((s) => s.streams);
-  if (streams.some((s) => new URL(s.url).href === address.href))
+  const matches = stations.flatMap((station) =>
+    station.streams
+      .filter((stream) => new URL(stream.url).href === address.href)
+      .map((stream) => ({ station, stream })),
+  );
+  // A previously archived URL may now belong to a published stream.
+  const duplicate = matches.find(({ stream }) => stream.status === "published") ?? matches[0];
+  if (duplicate) {
+    const { station, stream } = duplicate;
+    const owner = `${stationLabel(station.name)} (\`${stream.id}\`)`;
     return {
       message:
-        "This URL is already in the catalog. Check the existing and archived entries before proposing another.",
+        stream.status === "published"
+          ? `**Duplicate URL.** This address is already published for ${owner}. No new entry is needed.`
+          : `**Duplicate URL.** This address belongs to an archived stream for ${owner}. If it works again, ask a maintainer to review it for restoration.`,
     };
+  }
 
   const existing = published(stations).find((e) => e.stream.id === replaces);
   if (replaces && (!existing || existing.station.name !== name))
@@ -125,16 +142,28 @@ export async function suggest(
     return {
       message: "This station needs a manually chosen file name and stream ID. A maintainer can help.",
     };
-  if (
-    !existing &&
-    (stations.some((s) => slug(s.name) === base) ||
-      streams.some((s) => s.id === id) ||
-      [...files.values()].includes(path))
-  )
-    return {
-      message:
-        "A station, file or stream with this name already exists. For a replacement, use “Suggest a new URL” in its details. Additional variants need manual review.",
-    };
+  if (!existing) {
+    const conflicts: string[] = [];
+    for (const [station, file] of files) {
+      const fields: string[] = [];
+      if (slug(station.name) === base) fields.push("station name");
+      if (file === path) fields.push(`filename \`${base}.json\``);
+      if (station.streams.some((stream) => stream.id === id)) fields.push(`stream ID \`${id}\``);
+      if (fields.length)
+        conflicts.push(
+          `${stationLabel(station.name)} already uses the ${new Intl.ListFormat("en").format(fields)}.`,
+        );
+    }
+    if (conflicts.length)
+      return {
+        message: [
+          "**Naming conflict.** The URL is new.",
+          ...conflicts,
+          "For a new channel, include its channel name in **Station name** and ask a maintainer to reapply `check-stream`.",
+          "For a replacement, use **Suggest a new URL** in the station details. Additional variants need manual review.",
+        ].join(" "),
+      };
+  }
 
   const { country, genres, languages, website, network } = replaces ? {} : input;
   const metadata = metadataSchema.safeParse({
