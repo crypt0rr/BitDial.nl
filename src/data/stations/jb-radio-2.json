@@ -9,7 +9,7 @@
       "id": "jb-radio-2-flac",
       "url": "https://mediacp.jb-radio.net:8001/flac",
       "codec": "FLAC",
-      "bitDepth": 16,
+      "bitDepth": 24,
       "sampleRate": 44100,
       "channels": 2,
       "bitrate": {
@@ -18,7 +18,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-26"
+        "verified": "2026-12-28"
       },
       "status": "published",
       "container": "Ogg"
