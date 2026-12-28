@@ -119,3 +119,15 @@ test("the active preset stands out in high contrast mode", async ({ page, browse
   // Without this, Chromium hides the text behind a box in the page color.
   if (browserName !== "webkit") await expect(active).toHaveCSS("forced-color-adjust", "none");
 });
+
+test("Clear all keeps focus out of the search box", async ({ page }) => {
+  await page.goto("/?preset=24");
+  await page.locator("#filters").click();
+  const clear = page.locator("#options .clear");
+  await clear.click();
+  await expect(clear).toBeFocused();
+  const depths = page.getByRole("group", { name: "Bit depth" });
+  await depths.getByRole("checkbox", { name: "24-bit", exact: true }).check();
+  await page.locator("#chips .clear").click();
+  await expect(page.locator("#filters")).toBeFocused();
+});

@@ -90,12 +90,13 @@ function readURL() {
   for (const box of boxes) box.checked = params.getAll(box.name).includes(box.value);
   update("none");
 }
-function clear() {
+function clear(event: Event) {
   for (const box of boxes) box.checked = false;
   query.value = "";
   preset = "all";
   update();
-  query.focus();
+  // The button inside the panel stays in place. Focusing the search box would open a phone's keyboard.
+  if (!options.contains(event.currentTarget as Node)) filters.focus();
 }
 for (const button of document.querySelectorAll(".clear")) button.addEventListener("click", clear);
 for (const button of presets)
