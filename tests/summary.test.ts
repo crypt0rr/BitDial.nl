@@ -57,3 +57,14 @@ test("the summary shows a page address that changes with a renamed file", (t) =>
   renameSync(join(cwd, file("old-name")), join(cwd, file("new-name")));
   assert.match(summary(), /Page address changed.* · \/stations\/old-name\/ → \/stations\/new-name\//);
 });
+
+test("a mistake in a record is reported with its file and field", (t) => {
+  const { cwd, summary } = repository(t, station);
+  writeFileSync(
+    join(cwd, file("old-name")),
+    JSON.stringify({ ...station, streams: [{ ...stream, codec: "Flac" }] }),
+  );
+  assert.throws(summary, /Check src\/data\/stations\/old-name\.json\n.+\n.+ at streams\[0\]\.codec/);
+  writeFileSync(join(cwd, file("old-name")), "{");
+  assert.throws(summary, /Check src\/data\/stations\/old-name\.json\nSyntaxError/);
+});
