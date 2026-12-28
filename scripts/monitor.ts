@@ -69,6 +69,8 @@ export const historySchema = z.object({
   audioStarted: z.int().optional(),
   observedAt: z.int().optional(),
   proposalsPending: z.boolean().optional(),
+  // Streams for which the owner was mentioned.
+  announced: z.array(z.string()).optional(),
   failures: known(failure),
   changes: known(changeSchema).optional(),
 });
@@ -128,6 +130,7 @@ export function advance(history: History, run: string, now: number, streams: Str
     audioStarted:
       history.audioStarted ?? (results.some((r) => r.audio || audioFailure(r.outcome)) ? now : undefined),
     observedAt: now,
+    announced: history.announced,
     failures,
     changes: trackChanges(history.changes ?? [], now, streams, results),
   };

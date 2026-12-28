@@ -52,6 +52,7 @@ function setup(t: TestContext, ids = [a.id]) {
     body: `<!-- state:${Buffer.from(JSON.stringify(state)).toString("base64")} -->`,
   };
   const alerts: { number: number; title: string; body: string }[] = [];
+  const comments: string[] = [];
   const pulls: Pull[] = [];
   const calls: string[] = [];
   const branches = new Set<string>();
@@ -68,6 +69,7 @@ function setup(t: TestContext, ids = [a.id]) {
       alerts.push({ number: 6, ...data });
       return Response.json(alerts[0]);
     }
+    if (op === "POST issues/6/comments") return Response.json({ id: comments.push(data.body) });
     if (op === "PATCH issues/6") {
       if (data.state === "closed") alerts.pop();
       else Object.assign(alerts[0], data);
@@ -113,6 +115,7 @@ function setup(t: TestContext, ids = [a.id]) {
     fail,
     calls,
     alerts,
+    comments,
     branches,
     pulls,
     issue,
@@ -335,12 +338,74 @@ test("persistent silence opens one alert, waits a week to propose archival and r
     assert.equal(h.alerts.length, i < 2 ? 0 : 1);
     assert.equal(h.pulls.length, i < 28 ? 0 : 1);
   }
-  assert.match(h.alerts[0].body, /silent/);
-  assert.match(h.pulls[0].body ?? "", /29 consecutive audio checks/);
+  assert.match(h.alerts[0].body, /^@test .*silent · 29 checks/s);
+  assert.equal(h.comments.length, 0);
+  assert.match(h.pulls[0].body ?? "", /29 consecutive audio checks.*@test Please review/s);
   assert.doesNotMatch(h.pulls[0].body ?? "", /404|410/);
   h.env.GITHUB_RUN_ID = "33";
   await h.publish(readings());
   assert.equal(h.alerts.length, 0);
   assert.equal(h.pulls.length, 0);
   assert.equal(h.state().failures.length, 0);
+});
+
+test("the owner hears once about every stream that needs a person", async (t) => {
+  const h = setup(t, []);
+  const restricted = streams.find((s) => s.restriction);
+  const refused: Record<string, Partial<Result>> = restricted
+    ? { [restricted.id]: { outcome: "denied" } }
+    : {};
+  const publish = async (run: number, changed: Record<string, Partial<Result>>) => {
+    h.env.GITHUB_RUN_ID = String(run);
+    await h.publish(
+      readings().map((r) => (changed[r.id] ? { id: r.id, url: r.url, ...changed[r.id] } : r) as Result),
+    );
+  };
+  const down = { ...refused, [a.id]: { outcome: "error" } } as const;
+  // The first full day ends with run 8. A failed request is repeated without losing the scan.
+  for (let run = 4; run <= 8; run++) {
+    if (run === 8) h.fail.add("POST issues");
+    await publish(run, down);
+    assert.equal(h.alerts.length, 0);
+  }
+  await publish(9, down);
+  assert.match(h.alerts[0].body, new RegExp(`^@test .*\\*\\*${a.id}\\*\\* · error · 6 checks since`, "s"));
+  if (restricted) assert(!h.alerts[0].body.includes(`**${restricted.id}**`));
+  // A stream that turned lossy never gets a proposal, so it needs a person too.
+  const more = { ...down, [b.id]: { outcome: "ok", format: { codec: "MP3" } } } as const;
+  for (let run = 10; run <= 16; run++) await publish(run, more);
+  assert.equal(h.comments.length, 1);
+  assert.match(h.comments[0], new RegExp(`^@test .*\\*\\*${b.id}\\*\\* · now MP3 · 5 checks since`, "s"));
+  assert(!h.comments[0].includes(`**${a.id}**`));
+  assert(h.alerts[0].body.includes(a.id) && h.alerts[0].body.includes(b.id));
+  // The owner closes the issue by hand. It only comes back for a stream that was not in it.
+  h.alerts.pop();
+  const third = { ...more, [c.id]: { outcome: "error" } } as const;
+  for (let run = 17; run <= 20; run++) {
+    await publish(run, third);
+    assert.equal(h.alerts.length, 0);
+  }
+  await publish(21, third);
+  assert(h.alerts[0].body.includes(a.id) && h.alerts[0].body.includes(c.id));
+  assert.equal(h.comments.length, 1);
+  await publish(22, refused);
+  assert.equal(h.alerts.length, 0);
+});
+
+test("an open review issue with the first title is renamed and mentions the owner", async (t) => {
+  const h = setup(t, []);
+  const results = readings().map((r) => (r.id === a.id ? { ...r, outcome: "silent" as const } : r));
+  for (const run of [4, 5, 6]) {
+    // The previous version opened its issue in the third run and did not mention anyone.
+    if (run === 6)
+      h.alerts.push({
+        number: 6,
+        title: "BitDial audio signal needs review",
+        body: `- **${a.id}** · silent`,
+      });
+    h.env.GITHUB_RUN_ID = String(run);
+    await h.publish(results);
+  }
+  assert.equal(h.alerts[0].title, "BitDial streams need review");
+  assert.match(h.comments[0], new RegExp(`^@test .*\\*\\*${a.id}\\*\\* · silent`, "s"));
 });

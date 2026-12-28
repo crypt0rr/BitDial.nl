@@ -127,6 +127,8 @@ The Actions summary and the **BitDial stream availability** issue list four outc
 
 Mismatches and unverified formats produce an Actions warning. They never trigger archive proposals or write directly to the catalog. Review differences against the broadcaster’s information before editing the catalog. A clean subsequent check clears the warning in the tracking issue.
 
+Edits to the tracking issue notify nobody. A second issue, **BitDial streams need review**, therefore mentions the repository owner when it opens and in one comment for each stream added later. It lists streams that failed for 24 hours, streams with the same audio fault in three consecutive checks and streams that served another codec than FLAC for 24 hours. A refusal that matches a restriction in the catalog is left out. The issue closes when no stream qualifies. If you close it yourself, it stays closed until another stream needs review. Proposal PRs mention the owner too.
+
 The **Browser playback changes** section flags successful HTTPS checks when a redirect to HTTP appears or disappears. Verify from another location before updating `redirectsToHttp` in the station file. These advisories leave format counts unchanged and never trigger a PR on their own.
 
 ### Audio signal checks
@@ -142,7 +144,7 @@ For each supported stream, the checker measures 20 seconds of decoded audio. The
 
 A failed audio check gets one more attempt after at least 60 seconds. Scheduled scans batch retries after the first pass, keeping four workers and one request per original host. A suggestion needs a complete sample with a detected signal to open a PR. If a quiet passage caused a warning, check playback independently and reapply `check-stream`.
 
-Three consecutive runs with the same confirmed audio fault open or update one **BitDial audio signal needs review** issue. It closes when no qualifying faults remain. The first accepted audio scan starts a seven-day observation period for audio archive proposals. Review the levels during this period, particularly for classical and ambient streams. Existing HTTP monitoring continues independently.
+The first accepted audio scan starts a seven-day observation period for audio archive proposals. Review the levels during this period, particularly for classical and ambient streams. Existing HTTP monitoring continues independently.
 
 After that period, five consecutive confirmed observations of the same fault spanning at least 24 hours qualify for an archive PR under the [existing archive controls](#archive-proposals). Earlier observations count. Recovery, a changed URL, a different failure or more than 36 hours without a check resets the audio streak. Restricted streams stay under manual review. Incomplete scans, widespread outages and audio failures affecting at least a quarter of the catalog pause escalation. No automated removal is merged.
 

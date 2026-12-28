@@ -125,35 +125,54 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
       body,
     });
   };
-  // Keep one actionable issue across stations. Never close it on a partial scan.
-  if (next) {
-    const alertTitle = "BitDial audio signal needs review";
-    const alert = issues.find((i) => i.title === alertTitle);
-    const affected = next.failures.filter((f) => audioFailure(f.outcome) && f.missing >= 3);
-    if (affected.length) {
-      const body = [
-        "Please check playback and regional restrictions before considering an archive.",
-        ...affected.map(
-          (f) =>
-            `- **${f.id}** · ${f.outcome} · ${f.missing} consecutive checks since ${new Date(f.missingSince).toISOString()}`,
-        ),
-        `[Audio measurements](https://github.com/${repo}/actions/runs/${run})`,
-      ].join("\n");
-      await api(alert ? `issues/${alert.number}` : "issues", alert ? "PATCH" : "POST", {
-        title: alertTitle,
-        body,
+  // Edits notify nobody. Mention the owner when the review issue opens and once for each stream added to it.
+  // The state keeps the mentioned streams, so an issue that the owner closes by hand stays closed for them.
+  // A failure here must not lose the scan. The next one tries again.
+  const owner = `@${repo.split("/")[0]}`;
+  const notify = async () => {
+    const alertTitle = "BitDial streams need review";
+    // The first version used another title. Rename such an issue instead of leaving it open for good.
+    const alert = issues.find((i) => [alertTitle, "BitDial audio signal needs review"].includes(i.title));
+    const due = new Map<string, string>();
+    for (const f of state.failures) {
+      const expected =
+        f.outcome === "denied" && entries.find((e) => e.stream.id === f.id)?.stream.restriction;
+      if (!expected && (now - f.first >= day || (audioFailure(f.outcome) && f.missing >= 3)))
+        due.set(f.id, `${explain(f)} · ${f.count} checks since ${new Date(f.first).toISOString()}`);
+    }
+    for (const c of changes)
+      if (c.format.codec !== "FLAC" && now - c.first >= day)
+        due.set(c.id, `now ${c.format.codec} · ${c.count} checks since ${new Date(c.first).toISOString()}`);
+    const list = (items: [string, string][]) =>
+      items.map(([id, detail]) => `- **${id}** · ${detail}`).join("\n");
+    const added = [...due].filter(([id]) => !state.announced?.includes(id));
+    const content = {
+      title: alertTitle,
+      body: [
+        `${owner} Please check playback, the broadcaster's website and regional restrictions before archiving or replacing a stream.`,
+        list([...due]),
+        `[Latest check and audio measurements](https://github.com/${repo}/actions/runs/${run})`,
+      ].join("\n\n"),
+    };
+    if (added.length && alert)
+      await api(`issues/${alert.number}/comments`, "POST", {
+        body: `${owner} More streams need review.\n\n${list(added)}`,
       });
-    } else if (alert) await api(`issues/${alert.number}`, "PATCH", { state: "closed" });
-  }
+    else if (added.length) await api("issues", "POST", content);
+    // Save before the edit below, which can fail without repeating the mention.
+    const changed = added.length || due.size !== (state.announced?.length ?? 0);
+    state.announced = due.size ? [...due.keys()] : undefined;
+    if (changed) await save();
+    if (alert) await api(`issues/${alert.number}`, "PATCH", due.size ? content : { state: "closed" });
+  };
   const requested = env.ARCHIVE_PROPOSALS === "true" || env.FORMAT_PROPOSALS === "true";
-  if (!next || !requested) {
-    if (next) delete next.proposalsPending;
-    await save();
-    return;
-  }
   // Checkpoint before any App requests. A retry can finish proposals without recounting this scan.
-  next.proposalsPending = true;
+  if (next) next.proposalsPending = requested || undefined;
   await save();
+  // Never open or close the review issue on a partial scan.
+  if (!next) return;
+  await notify().catch((error) => console.log(`::warning title=Review issue not updated::${error}`));
+  if (!requested) return;
   if (!app) throw new Error("Scan saved but proposal authentication failed");
   const errors: unknown[] = [];
   async function tryProposal<T>(description: string, action: () => Promise<T>) {
@@ -192,7 +211,7 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
         path: entry.path,
         json,
         title: message,
-        body,
+        body: `${body}\n\n${owner} Please review.`,
       });
       lines.push(pr.html_url);
       return pr.number;
