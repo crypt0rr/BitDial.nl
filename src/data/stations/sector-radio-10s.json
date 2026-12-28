@@ -1,0 +1,28 @@
+{
+  "name": "SECTOR Radio - 10s",
+  "network": "SECTOR Radio",
+  "genres": ["10s", "dance", "rock", "hip-hop"],
+  "languages": ["English", "Russian"],
+  "country": "RU",
+  "website": "https://sectorradio.com/",
+  "streams": [
+    {
+      "id": "sector-radio-10s-flac",
+      "url": "http://89.223.45.5:8000/zed-flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 24,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
