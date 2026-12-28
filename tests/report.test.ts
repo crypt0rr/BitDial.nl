@@ -12,6 +12,8 @@ const [a, b, c] = streams.filter((s) => !s.restriction);
 const hour = 3600000;
 const start = Date.UTC(2026, 1, 1);
 const repo = "test/directory";
+// GitHub shows each ::warning line of a test run as a real annotation.
+const log = test.mock.method(console, "log", () => {});
 function readings(missing: string[] = []): Result[] {
   return streams.map(({ id, url, codec, container, channels, sampleRate, bitDepth }) =>
     missing.includes(id)
@@ -221,6 +223,10 @@ test("format streak gaps are measured at scan time", async (t) => {
   h.env.GITHUB_RUN_ID = "5";
   await h.publish(results, start + 60 * hour);
   assert.equal(h.state().changes?.[0].count, 2);
+  assert.match(
+    String(log.mock.calls.at(-1)?.arguments[0]),
+    /^::warning title=Stream format review::Mismatched formats 1 · /,
+  );
   h.env.GITHUB_RUN_ID = "6";
   await h.publish(results, start + 96 * hour + 1);
   assert.equal(h.state().changes?.[0].count, 1);
@@ -390,7 +396,7 @@ test("archive PRs wait until the tracking issue is 14 days old", async (t) => {
 
 test("a run that saves nothing explains why", async (t) => {
   const h = setup(t);
-  const log = t.mock.method(console, "log", () => {});
+  log.mock.resetCalls();
   await h.publish();
   await h.publish();
   h.env.GITHUB_RUN_ID = "5";
