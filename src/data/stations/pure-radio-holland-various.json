@@ -1,0 +1,28 @@
+{
+  "name": "Pure Radio Holland Various",
+  "network": "Pure Radio Holland",
+  "genres": ["Electronic"],
+  "languages": [],
+  "country": "NL",
+  "website": "https://pureradio.eu",
+  "streams": [
+    {
+      "id": "pure-radio-holland-various-flac",
+      "url": "https://streamserver.pure-isp.eu/listen/pure_radio_holland_-_various_channel/flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
