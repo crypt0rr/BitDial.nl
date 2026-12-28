@@ -20,23 +20,24 @@ type Format = z.infer<typeof formatSchema>;
 export function readFormat(
   input: Readable,
   signal: AbortSignal,
-  capture?: (header: Buffer) => void,
+  capture?: (header: Buffer, complete: boolean) => void,
 ): Promise<Format | undefined> {
   return new Promise((resolve) => {
     const header = Buffer.alloc(79);
     let offset = 0;
     let target = 4;
-    function finish(format?: Format) {
+    function finish(format?: Format, complete = true) {
       input.off("readable", inspect);
       input.off("end", stop);
       input.off("close", stop);
       input.off("error", stop);
       signal.removeEventListener("abort", stop);
-      capture?.(header.subarray(0, offset));
+      capture?.(header.subarray(0, offset), complete);
       resolve(format);
     }
+    // The reply ended or timed out before the header could be judged.
     function stop() {
-      finish();
+      finish(undefined, false);
     }
     function inspect() {
       while (offset < target) {
@@ -48,16 +49,16 @@ export function readFormat(
           const signature = header.toString("latin1", 0, 4);
           if (signature === "fLaC") target = 8;
           else if (signature === "OggS") target = 28;
-          else return stop();
+          else return finish();
         } else if (target === 28) {
-          if (header[4] !== 0 || header[5] !== 2 || header[26] !== 1 || header[27] < 9) return stop();
+          if (header[4] !== 0 || header[5] !== 2 || header[26] !== 1 || header[27] < 9) return finish();
           target = 37;
         } else if (target === 37) {
           if (header.toString("latin1", 28, 36) === "OpusHead" && header[27] >= 19)
             return finish({ codec: "Opus", container: "Ogg" });
           if (header.toString("latin1", 28, 35) === "\x01vorbis" && header[27] === 30)
             return finish({ codec: "Vorbis", container: "Ogg" });
-          if (header[27] !== 51 || header.toString("latin1", 28, 35) !== "\x7fFLAC\x01\x00") return stop();
+          if (header[27] !== 51 || header.toString("latin1", 28, 35) !== "\x7fFLAC\x01\x00") return finish();
           target = 45;
         } else if (target === 8 || target === 45) {
           if (
@@ -65,7 +66,7 @@ export function readFormat(
             (header[target - 4] & 127) !== 0 ||
             header.readUIntBE(target - 3, 3) !== 34
           )
-            return stop();
+            return finish();
           target += 34;
         } else {
           const fields = header.readUInt32BE(target - 34 + 10);

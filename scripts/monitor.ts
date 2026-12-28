@@ -177,14 +177,16 @@ export async function probe(
           mime,
         );
         let header: Buffer | undefined;
+        let complete = true;
         const format =
           (status === 200 || status === 206) && inspectable
-            ? await readFormat(response, deadline, (data) => {
+            ? await readFormat(response, deadline, (data, whole) => {
                 header = data;
+                complete = whole;
               })
             : undefined;
         clearTimeout(timer);
-        if (sample && header && (!header.length || deadline.aborted)) return { id, url, outcome: "stalled" };
+        if (sample && !complete) return { id, url, outcome: "stalled" };
         const measured =
           sample && format?.codec === "FLAC" && header
             ? await decode(response, header, format.channels, deadline)

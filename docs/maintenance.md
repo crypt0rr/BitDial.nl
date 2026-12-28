@@ -136,7 +136,7 @@ The suggestion and monitor jobs install FFmpeg on the runner. No Cloudflare sett
 For each supported stream, the checker measures 20 seconds of decoded audio. The analysis uses 48 kHz PCM and preserves separate channels. Format verification still uses the source header. The Actions summary reports RMS and peak levels in dBFS and the longest continuous silence. A signal can be music, speech or noise. A passing check cannot establish what is playing or guarantee uninterrupted playback.
 
 - **Silent** means every channel stayed below −60 dBFS for at least 18 consecutive seconds. Very quiet material can trigger a false positive.
-- **Stalled** means no data arrived after connection or the sample ended early or timed out.
+- **Stalled** means no data arrived after connection, or the header or sample ended early or timed out.
 - **Undecodable** means the decoder received data after the FLAC header but could not produce audio.
 - **Unverified** means the format could not be sampled. Review the format warning separately.
 

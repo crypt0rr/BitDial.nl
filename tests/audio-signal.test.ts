@@ -110,6 +110,9 @@ test("a live high-resolution stream finishes without waiting for the server to d
   assert.equal(input.destroyed, true);
 });
 
-test("an empty stream cannot pass a signal check", async () => {
-  assert.equal((await measure(Buffer.alloc(0))).outcome, "stalled");
+test("a reply that ends before its header is complete cannot pass a signal check", async () => {
+  const flac = Buffer.from("fLaC\0\0\0\x22", "latin1");
+  for (const size of [0, 3, 8]) assert.equal((await measure(flac.subarray(0, size))).outcome, "stalled");
+  // Another format was recognized, so this reply was not cut short.
+  assert.equal((await measure(Buffer.from("RIFF"))).outcome, "unexpected");
 });
