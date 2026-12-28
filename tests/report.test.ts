@@ -334,6 +334,23 @@ test("the report shows how long a server postpones the next check", async (t) =>
   assert(h.issue.body.includes(`server asked to wait until ${new Date(retryAt).toISOString()}`));
 });
 
+test("the report names a waiting period, a known restriction and an archived stream", async (t) => {
+  const restricted = streams.find((s) => s.restriction) ?? a;
+  const h = setup(t, [restricted.id]);
+  const old = h.state();
+  old.failures.push(
+    { ...old.failures[0], id: b.id, url: b.url },
+    { ...old.failures[0], id: "archived-flac" },
+  );
+  h.issue.body = `<!-- state:${Buffer.from(JSON.stringify(old)).toString("base64")} -->`;
+  h.issue.created_at = new Date(start).toISOString();
+  await h.publish(readings().map((r) => (r.id === restricted.id ? { ...r, outcome: "denied" } : r)));
+  assert.match(h.issue.body, /Archive proposals start 2026-02-15 · /);
+  assert.match(h.issue.body, new RegExp(`^Recovered — ${b.id}$`, "m"));
+  assert.match(h.issue.body, /^Archived, removed or replaced — archived-flac$/m);
+  if (restricted.restriction) assert(h.issue.body.includes(`- **Restricted** · ${restricted.id} · denied`));
+});
+
 test("a failed proposal lookup can retry from the saved issue", async (t) => {
   const h = setup(t);
   h.fail.add("GET pulls");

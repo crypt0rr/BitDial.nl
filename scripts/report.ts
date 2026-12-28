@@ -87,12 +87,16 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
     lines.push(
       `**Many streams have been unavailable since ${new Date(state.pausedSince).toISOString()}. Counting has resumed.**`,
     );
-  const archiveEnabled = Boolean(
-    app && env.ARCHIVE_PROPOSALS === "true" && issue && now - Date.parse(issue.created_at) >= 14 * day,
-  );
+  // Archive proposals wait two weeks so that the first reports can be reviewed.
+  const archiveFrom = (issue ? Date.parse(issue.created_at) : now) + 14 * day;
+  const archiveRequested = Boolean(app && env.ARCHIVE_PROPOSALS === "true");
+  const archiveEnabled = archiveRequested && now >= archiveFrom;
   const formatEnabled = Boolean(app && env.FORMAT_PROPOSALS === "true");
+  const archiveStatus = archiveRequested
+    ? `start ${new Date(archiveFrom).toISOString().slice(0, 10)}`
+    : "off";
   lines.push(
-    `Archive proposals ${archiveEnabled ? "enabled" : "off"} · Format proposals ${formatEnabled ? "enabled" : "off"}. Human approval required.`,
+    `Archive proposals ${archiveEnabled ? "enabled" : archiveStatus} · Format proposals ${formatEnabled ? "enabled" : "off"}. Human approval required.`,
   );
   if (state.audioStarted !== undefined && now - state.audioStarted < 7 * day)
     lines.push(
@@ -106,15 +110,21 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   const recovered = history.failures.filter(
     (f) => !state.failures.some((n) => n.id === f.id && n.url === f.url),
   );
-  for (const f of recovered) lines.push(`Recovered or replaced — ${f.id}`);
+  for (const f of recovered) {
+    const current = streams.some((s) => s.id === f.id && s.url === f.url);
+    lines.push(`${current ? "Recovered" : "Archived, removed or replaced"} — ${f.id}`);
+  }
   for (const f of state.failures) {
     const regional = entries.find((e) => e.stream.id === f.id)?.stream.restriction;
+    // The catalog already records why this runner is refused.
     const action =
-      eligible(f, state.audioStarted) && !regional
-        ? "Archive candidate"
-        : f.last - f.first >= day
-          ? "Review"
-          : "Retry";
+      regional && f.outcome === "denied"
+        ? "Restricted"
+        : eligible(f, state.audioStarted) && !regional
+          ? "Archive candidate"
+          : f.last - f.first >= day
+            ? "Review"
+            : "Retry";
     const pause =
       f.retryAt && f.retryAt > now
         ? ` · server asked to wait until ${new Date(f.retryAt).toISOString()}`
