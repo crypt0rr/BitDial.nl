@@ -1,6 +1,7 @@
-import { lookup } from "node:dns";
+import dns from "node:dns";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { get as httpsGet } from "node:https";
+import { type LookupFunction, setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { publicIP, publicURL, type Stream } from "../src/lib/catalog.ts";
@@ -152,6 +153,18 @@ export function advance(history: History, run: string, now: number, streams: Str
   };
 }
 
+// Offer every public address so that Node can move on when the first one is down. Its default
+// of 500 ms per address is too short for a slow connection or a lost packet.
+setDefaultAutoSelectFamilyAttemptTimeout(4000);
+export const publicLookup: LookupFunction = (host, options, callback) => {
+  dns.lookup(host, { ...options, all: true }, (error, found = []) => {
+    const addresses = found.filter(({ address }) => publicIP(address));
+    if (!addresses.length) callback(error ?? new Error("Non-public address"), "", 0);
+    else if (options.all) callback(null, addresses);
+    else callback(null, addresses[0].address, addresses[0].family);
+  });
+};
+
 // Resolve and validate at connection time, including each redirect. Never reuse sockets.
 export function requestMetadata(url: URL, signal: AbortSignal) {
   return new Promise<IncomingMessage>((resolve, reject) => {
@@ -167,13 +180,7 @@ export function requestMetadata(url: URL, signal: AbortSignal) {
           "Accept-Encoding": "identity",
           "Icy-MetaData": "0",
         },
-        lookup(host, options, callback) {
-          lookup(host, { family: options.family, all: false }, (err, address, family) => {
-            if (err || !publicIP(address)) callback(err ?? new Error("Non-public address"), "", 0);
-            else if (options.all) callback(null, [{ address, family }]);
-            else callback(null, address, family);
-          });
-        },
+        lookup: publicLookup,
       },
       resolve,
     )

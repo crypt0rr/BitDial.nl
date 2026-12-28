@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import dns from "node:dns";
 import { once } from "node:events";
 import type { IncomingMessage } from "node:http";
-import { type AddressInfo, createServer } from "node:net";
+import { type AddressInfo, createServer, isIP } from "node:net";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { readCatalog } from "../scripts/catalog.ts";
@@ -11,6 +12,7 @@ import {
   type History,
   historySchema,
   probe,
+  publicLookup,
   type Result,
   requestMetadata,
   resultSchema,
@@ -155,6 +157,31 @@ test("a server can postpone checks for a day at most", async () => {
   history.failures[0].retryAt = Date.now() + 2 * day;
   const [result] = await scan([s], history, async ({ id, url }) => ({ id, url, outcome: "ok" }));
   assert.equal(result.outcome, "ok");
+});
+test("offer every public address of a host and never a private one", (t) => {
+  let answer: string[] = [];
+  t.mock.method(dns, "lookup", (...args: unknown[]) => {
+    const callback = args.at(-1) as (error: null, found: dns.LookupAddress[]) => void;
+    callback(
+      null,
+      answer.map((address) => ({ address, family: isIP(address) })),
+    );
+  });
+  const resolve = (all: boolean) => {
+    let reply: unknown[] = [];
+    publicLookup("radio.example.org", { all }, (...args) => {
+      reply = args;
+    });
+    return reply;
+  };
+  answer = ["127.0.0.1", "93.184.216.34", "fd00::1", "2606:2800:220:1::1"];
+  assert.deepEqual(resolve(true)[1], [
+    { address: "93.184.216.34", family: 4 },
+    { address: "2606:2800:220:1::1", family: 6 },
+  ]);
+  assert.deepEqual(resolve(false), [null, "93.184.216.34", 4]);
+  answer = ["10.0.0.1", "169.254.169.254", "::ffff:127.0.0.1"];
+  assert.match(String(resolve(true)[0]), /Non-public address/);
 });
 test("recheck a missing stream before suggesting archival and preserve decisions", async () => {
   const history = sequence(["410", "404", "404", "410"]);
