@@ -56,12 +56,16 @@ function setup(t: TestContext, ids = [a.id]) {
   const pulls: Pull[] = [];
   const calls: string[] = [];
   const branches = new Set<string>();
-  const fail = new Set<string>();
+  const fail = new Map<string, number>();
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname.split(`/repos/${repo}/`)[1];
     const op = `${init.method} ${path}`;
     calls.push(op);
-    if (fail.delete(op)) return Response.json({}, { status: 503 });
+    const failures = fail.get(op) ?? 0;
+    if (failures) {
+      fail.set(op, failures - 1);
+      return Response.json({}, { status: 503 });
+    }
     const data = JSON.parse(String(init.body ?? "{}"));
     if (op === "GET issues") return Response.json([issue, ...alerts]);
     if (op === "POST issues") {
@@ -140,7 +144,7 @@ test("missing App access saves the scan and retries proposals only", async (t) =
 });
 test("failed PR creation preserves other proposals and recoveries across attempts", async (t) => {
   const h = setup(t, [a.id, b.id, c.id]);
-  h.fail.add("POST pulls");
+  h.fail.set("POST pulls", 1);
   const results = readings([a.id, b.id]);
   await assert.rejects(h.publish(results), /proposal operations/);
   assert.equal(h.state().failures.length, 2);
@@ -157,7 +161,7 @@ test("failed PR creation preserves other proposals and recoveries across attempt
 });
 test("issue checkpoint failure stops all proposal writes", async (t) => {
   const h = setup(t);
-  h.fail.add("PATCH issues/5");
+  h.fail.set("PATCH issues/5", 1);
   await assert.rejects(h.publish(), /503/);
   assert.equal(h.state().failures[0].missing, 4);
   assert.equal(h.branches.size, 0);
@@ -166,7 +170,7 @@ test("failed close cannot discard a recovery", async (t) => {
   const h = setup(t);
   await h.publish();
   h.env.GITHUB_RUN_ID = "5";
-  h.fail.add("PATCH pulls/100");
+  h.fail.set("PATCH pulls/100", 1);
   await assert.rejects(h.publish(readings()), /proposal operations/);
   assert.deepEqual(h.state().failures, []);
   assert.match(h.issue.body, /close #100/);
@@ -412,7 +416,7 @@ test("a merge during a scan keeps its counts and leaves mentions and PRs to the 
 
 test("a failed proposal lookup can retry from the saved issue", async (t) => {
   const h = setup(t);
-  h.fail.add("GET pulls");
+  h.fail.set("GET pulls", 2);
   await assert.rejects(h.publish(), /503/);
   assert.equal(h.state().failures[0].missing, 5);
   await h.publish();
@@ -459,7 +463,7 @@ test("the owner hears once about every stream that needs a person", async (t) =>
   const down = { ...refused, [a.id]: { outcome: "error" } } as const;
   // The first full day ends with run 8. A failed request is repeated without losing the scan.
   for (let run = 4; run <= 8; run++) {
-    if (run === 8) h.fail.add("POST issues");
+    if (run === 8) h.fail.set("POST issues", 1);
     await publish(run, down);
     assert.equal(h.alerts.length, 0);
   }
