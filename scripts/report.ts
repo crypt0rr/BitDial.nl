@@ -5,120 +5,183 @@ import { differences } from "./audio-format.ts";
 import { readCatalog } from "./catalog.ts";
 import { proposedFormat } from "./format-changes.ts";
 import { createStationPull, type Pull, repository } from "./github.ts";
-import { advance, eligible, formatReport, type History, historySchema, resultSchema } from "./monitor.ts";
+import { advance, eligible, formatReport, type History, historySchema, scanSchema } from "./monitor.ts";
 
-const {
-  GITHUB_REPOSITORY: repo,
-  GITHUB_SHA: sha,
-  GITHUB_RUN_ID: run,
-  GH_TOKEN: token,
-  APP_TOKEN: app,
-} = process.env;
-if (!repo || !sha || !run || !token || process.env.GITHUB_REF !== "refs/heads/main")
-  throw new Error("Requires main branch workflow");
-const title = "BitDial stream availability";
-const day = 86400000;
-const api = repository(repo, token);
-interface Issue {
-  number: number;
-  title: string;
-  body: string;
-  created_at: string;
-}
-const issues = await api<Issue[]>("issues?creator=github-actions%5Bbot%5D&state=open&per_page=100");
-const issue = issues.find((i) => i.title === title);
-const stored = issue?.body?.match(/<!-- state:([a-zA-Z0-9+/=]+) -->/)?.[1];
-const history: History = stored
-  ? historySchema.parse(JSON.parse(Buffer.from(stored, "base64").toString()))
-  : { lastRun: "", failures: [] };
-if (process.argv[2] === "prepare") {
-  writeFileSync("history.json", JSON.stringify(history));
-  process.exit(0);
-}
-if (process.argv[2] !== "publish") throw new Error("Expected prepare or publish");
-const entries = readCatalog();
-const results = resultSchema.array().parse(JSON.parse(readFileSync("results.json", "utf8")));
-const latest = await api<{ sha: string }>("commits/main");
-if (latest.sha !== sha || history.lastRun === run) process.exit(0);
-const now = Date.now();
-const streams = entries.map((e) => e.stream);
-const next = advance(history, run, now, streams, results);
-const state = next ?? history;
-const formats = formatReport(streams, results);
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${formats.markdown}\n`);
-if (formats.mismatches || formats.unknown) {
-  console.log(
-    `::warning title=Stream format review::Mismatched formats ${formats.mismatches} · Unverified formats ${formats.unknown}. See the run summary.`,
+export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: unknown) {
+  const {
+    GITHUB_RUN_ATTEMPT: attempt = "1",
+    GITHUB_REPOSITORY: repo,
+    GITHUB_SHA: sha,
+    GITHUB_RUN_ID: run,
+    GH_TOKEN: token,
+    APP_TOKEN: app,
+  } = env;
+  if (!repo || !sha || !run || !token || env.GITHUB_REF !== "refs/heads/main")
+    throw new Error("Requires main branch workflow");
+  const title = "BitDial stream availability";
+  const day = 86400000;
+  const api = repository(repo, token);
+  interface Issue {
+    number: number;
+    title: string;
+    body: string;
+    created_at: string;
+  }
+  const issues = await api<Issue[]>("issues?creator=github-actions%5Bbot%5D&state=open&per_page=100");
+  let issue = issues.find((i) => i.title === title);
+  const stored = issue?.body?.match(/<!-- state:([a-zA-Z0-9+/=]+) -->/)?.[1];
+  const history: History = stored
+    ? historySchema.parse(JSON.parse(Buffer.from(stored, "base64").toString()))
+    : { lastRun: "", failures: [] };
+  if (mode === "prepare") {
+    writeFileSync("history.json", JSON.stringify(history));
+    return;
+  }
+  if (mode !== "publish") throw new Error("Expected prepare or publish");
+  const entries = readCatalog();
+  const scan = scanSchema.parse(artifact ?? JSON.parse(readFileSync("results.json", "utf8")));
+  if (scan.run !== run) throw new Error("Scan belongs to another workflow run");
+  const { results, observedAt: now } = scan;
+  const latest = await api<{ sha: string }>("commits/main");
+  const retry = history.lastRun === run;
+  if (latest.sha !== sha) return;
+  if (retry) {
+    if (!history.proposalsPending || history.observedAt !== now) return;
+  } else if (history.observedAt !== undefined && now <= history.observedAt) return;
+  const streams = entries.map((e) => e.stream);
+  const next: History | null = retry ? history : advance(history, run, now, streams, results);
+  const state = next ?? history;
+  const formats = formatReport(streams, results);
+  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${formats.markdown}\n`);
+  if (formats.mismatches || formats.unknown) {
+    console.log(
+      `::warning title=Stream format review::Mismatched formats ${formats.mismatches} · Unverified formats ${formats.unknown}. See the run summary.`,
+    );
+  }
+  const lines = [
+    `Last check [${new Date(now).toISOString()}](https://github.com/${repo}/actions/runs/${run})`,
+  ];
+  if (!next)
+    lines.push(
+      "**Monitoring paused for this run. Check for an incomplete scan or a widespread outage. Failure counts were preserved.**",
+    );
+  const archiveEnabled = Boolean(
+    app && env.ARCHIVE_PROPOSALS === "true" && issue && now - Date.parse(issue.created_at) >= 14 * day,
   );
-}
-const lines = [`Last check [${new Date(now).toISOString()}](https://github.com/${repo}/actions/runs/${run})`];
-if (!next)
+  const formatEnabled = Boolean(app && env.FORMAT_PROPOSALS === "true");
   lines.push(
-    "**Monitoring paused for this run. Check for an incomplete scan or a widespread outage. Failure counts were preserved.**",
+    `Archive proposals ${archiveEnabled ? "enabled" : "off"} · Format proposals ${formatEnabled ? "enabled" : "off"}. Human approval required.`,
   );
-const archiveEnabled = Boolean(
-  app && process.env.ARCHIVE_PROPOSALS === "true" && issue && now - Date.parse(issue.created_at) >= 14 * day,
-);
-const formatEnabled = Boolean(app && process.env.FORMAT_PROPOSALS === "true");
-lines.push(
-  `Archive proposals ${archiveEnabled ? "enabled" : "off"} · Format proposals ${formatEnabled ? "enabled" : "off"}. Human approval required.`,
-);
-const changes = state.changes ?? [];
-for (const c of changes)
-  lines.push(
-    `- **${c.id}** · ${c.count} consistent format observations since ${new Date(c.first).toISOString()}.`,
+  const changes = state.changes ?? [];
+  for (const c of changes)
+    lines.push(
+      `- **${c.id}** · ${c.count} consistent format observations since ${new Date(c.first).toISOString()}.`,
+    );
+  const recovered = history.failures.filter(
+    (f) => !state.failures.some((n) => n.id === f.id && n.url === f.url),
   );
-const recovered = history.failures.filter(
-  (f) => !state.failures.some((n) => n.id === f.id && n.url === f.url),
-);
-for (const f of recovered) lines.push(`Recovered or replaced — ${f.id}`);
-for (const f of state.failures) {
-  const regional = entries.find((e) => e.stream.id === f.id)?.stream.restriction;
-  const action = eligible(f) && !regional ? "Archive candidate" : now - f.first >= day ? "Review" : "Retry";
-  lines.push(
-    `- **${action}** · ${f.id} · ${f.outcome} · ${f.count} ${f.count === 1 ? "check" : "checks"} since ${new Date(f.first).toISOString()}`,
-  );
-}
-if (!state.failures.length && next) lines.push("All published endpoints returned recognized media headers.");
-if (next && (archiveEnabled || formatEnabled) && app) {
-  const pulls = await api<Pull[]>("pulls?state=open&base=main&per_page=100");
-  const propose = async (
+  for (const f of recovered) lines.push(`Recovered or replaced — ${f.id}`);
+  for (const f of state.failures) {
+    const regional = entries.find((e) => e.stream.id === f.id)?.stream.restriction;
+    const action = eligible(f) && !regional ? "Archive candidate" : now - f.first >= day ? "Review" : "Retry";
+    lines.push(
+      `- **${action}** · ${f.id} · ${f.outcome} · ${f.count} ${f.count === 1 ? "check" : "checks"} since ${new Date(f.first).toISOString()}`,
+    );
+  }
+  if (!state.failures.length && next)
+    lines.push("All published endpoints returned recognized media headers.");
+  const save = async () => {
+    const body = [
+      ...lines,
+      formats.markdown,
+      `<!-- state:${Buffer.from(JSON.stringify(state)).toString("base64")} -->`,
+    ].join("\n\n");
+    issue = await api<Issue>(issue ? `issues/${issue.number}` : "issues", issue ? "PATCH" : "POST", {
+      title,
+      body,
+    });
+  };
+  const requested = env.ARCHIVE_PROPOSALS === "true" || env.FORMAT_PROPOSALS === "true";
+  if (!next || !requested) {
+    if (next) delete next.proposalsPending;
+    await save();
+    return;
+  }
+  // Checkpoint before any App requests. A retry can finish proposals without recounting this scan.
+  next.proposalsPending = true;
+  await save();
+  if (!app) throw new Error("Scan saved but proposal authentication failed");
+  const errors: unknown[] = [];
+  async function tryProposal<T>(description: string, action: () => Promise<T>) {
+    try {
+      return await action();
+    } catch (error) {
+      lines.push(`Proposal operation failed — ${description}. See the Actions run.`);
+      errors.push(error);
+    }
+  }
+  const pulls: Pull[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await api<Pull[]>(`pulls?state=open&base=main&per_page=100&page=${page}`);
+    pulls.push(...batch);
+    if (batch.length < 100) break;
+  }
+  const close = (pr: Pull) =>
+    tryProposal(`close #${pr.number}`, () => api(`pulls/${pr.number}`, "PATCH", { state: "closed" }, app));
+  const propose = (
     entry: (typeof entries)[number],
     branch: string,
     message: string,
     body: string,
     variant: Stream,
-  ) => {
-    const record = JSON.parse(readFileSync(entry.path, "utf8"));
-    const target = record.streams.find((s: Stream) => s.id === variant.id);
-    Object.assign(target, variant);
-    const json = execFileSync("node_modules/.bin/biome", ["format", `--stdin-file-path=${entry.path}`], {
-      input: JSON.stringify(record),
+  ) =>
+    tryProposal(message, async () => {
+      const record = JSON.parse(readFileSync(entry.path, "utf8"));
+      const target = record.streams.find((s: Stream) => s.id === variant.id);
+      Object.assign(target, variant);
+      const json = execFileSync("node_modules/.bin/biome", ["format", `--stdin-file-path=${entry.path}`], {
+        input: JSON.stringify(record),
+      });
+      const pr = await createStationPull(api, app, {
+        base: sha,
+        branch: `${branch}-${attempt}`,
+        path: entry.path,
+        json,
+        title: message,
+        body,
+      });
+      lines.push(pr.html_url);
+      return pr.number;
     });
-    const pr = await createStationPull(api, app, {
-      base: sha,
-      branch,
-      path: entry.path,
-      json,
-      title: message,
-      body,
-    });
-    lines.push(pr.html_url);
-    return pr.number;
-  };
   if (archiveEnabled) {
+    // A recovery can happen while proposals are disabled. Reconcile all marked archive
+    // PRs against the current streak, including those created before streak-based branches.
+    const candidates = new Map(state.failures.filter(eligible).map((f) => [f.id, f]));
+    const retained = new Map<string, Pull>();
+    const blocked = new Set<string>();
     for (const pr of pulls) {
-      if (pr.head.repo?.full_name !== repo || !pr.head.ref.startsWith("bitdial-archive/")) continue;
-      const match = pr.body?.match(/<!-- bitdial:([a-z0-9-]+) -->/);
-      if (match && recovered.some((f) => f.id === match[1]))
-        await api(`pulls/${pr.number}`, "PATCH", { state: "closed" }, app);
+      if (pr.user?.type !== "Bot" || pr.head.repo?.full_name !== repo) continue;
+      const match = /^bitdial-archive\/([a-z0-9-]+)\/(?:(\d+)\/)?\d+(?:-\d+)?$/.exec(pr.head.ref);
+      if (!match || !pr.body?.includes(`<!-- bitdial:${match[1]} -->`)) continue;
+      const [, id, since] = match;
+      const f = candidates.get(id);
+      const stream = streams.find((s) => s.id === id);
+      if (results.some((r) => r.id === id && r.outcome === "deferred")) {
+        blocked.add(id);
+        continue;
+      }
+      const sameStreak = f && (since ? Number(since) === f.missingSince : f.proposal === pr.number);
+      if (sameStreak && stream && stream.url === f.url && !stream.restriction) {
+        retained.set(id, pr);
+      } else {
+        if (!(await close(pr))) blocked.add(id);
+        if (f?.proposal === pr.number) delete f.proposal;
+      }
     }
-    for (const f of state.failures.filter(eligible)) {
+    for (const f of candidates.values()) {
       const entry = entries.find((e) => e.stream.id === f.id && e.stream.url === f.url);
-      if (!entry || entry.stream.restriction || f.retryAt) continue;
-      const existing = pulls.find(
-        (p) => p.head.repo?.full_name === repo && p.head.ref.startsWith(`bitdial-archive/${f.id}/`),
-      );
+      if (!entry || entry.stream.restriction || f.retryAt || blocked.has(f.id)) continue;
+      const existing = retained.get(f.id);
       if (existing) {
         f.proposal = existing.number;
         lines.push(existing.html_url);
@@ -129,7 +192,7 @@ if (next && (archiveEnabled || formatEnabled) && app) {
         lines.push(`Proposal #${f.proposal} already reviewed.`);
         continue;
       }
-      const branch = `bitdial-archive/${f.id}/${run}`;
+      const branch = `bitdial-archive/${f.id}/${f.missingSince}/${run}`;
       const message = `Archive unavailable stream ${f.id}`;
       const affected = presets
         .filter((p) => p.matches(entry.stream))
@@ -157,8 +220,7 @@ if (next && (archiveEnabled || formatEnabled) && app) {
         p.body?.includes("<!-- bitdial-format -->"),
     );
     for (const pr of open) {
-      if (!changes.some((c) => pr.head.ref.startsWith(prefixFor(c))))
-        await api(`pulls/${pr.number}`, "PATCH", { state: "closed" }, app);
+      if (!changes.some((c) => pr.head.ref.startsWith(prefixFor(c)))) await close(pr);
     }
     for (const change of changes) {
       const entry = entries.find((e) => e.stream.id === change.id);
@@ -196,9 +258,9 @@ if (next && (archiveEnabled || formatEnabled) && app) {
       );
     }
   }
+  if (!errors.length) delete next.proposalsPending;
+  await save();
+  if (errors.length) throw new AggregateError(errors, "Scan saved but proposal operations failed");
 }
-lines.push(formats.markdown);
-const body = [...lines, `<!-- state:${Buffer.from(JSON.stringify(state)).toString("base64")} -->`].join(
-  "\n\n",
-);
-await api(issue ? `issues/${issue.number}` : "issues", issue ? "PATCH" : "POST", { title, body });
+
+if (import.meta.main) await report(process.argv[2], process.env);

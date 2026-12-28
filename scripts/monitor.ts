@@ -17,6 +17,11 @@ export const resultSchema = z.strictObject({
   format: formatSchema.optional(),
 });
 export type Result = z.infer<typeof resultSchema>;
+export const scanSchema = z.strictObject({
+  run: z.string().min(1),
+  observedAt: z.int().positive().max(8640000000000000),
+  results: resultSchema.array(),
+});
 const failure = resultSchema.extend({
   first: z.int(),
   last: z.int(),
@@ -27,6 +32,8 @@ const failure = resultSchema.extend({
 });
 export const historySchema = z.strictObject({
   lastRun: z.string(),
+  observedAt: z.int().optional(),
+  proposalsPending: z.boolean().optional(),
   failures: z.array(failure),
   changes: z.array(changeSchema).optional(),
 });
@@ -55,14 +62,19 @@ export function advance(history: History, run: string, now: number, streams: Str
     failures.push({
       ...r,
       first: old?.first ?? now,
-      proposal: old?.proposal,
+      proposal: missing && old?.missing ? old.proposal : undefined,
       last: now,
       count: (old?.count ?? 0) + 1,
       missing: missing ? (old?.missing ?? 0) + 1 : 0,
       missingSince: missing && old?.missing ? old.missingSince : now,
     });
   }
-  return { lastRun: run, failures, changes: trackChanges(history.changes ?? [], now, streams, results) };
+  return {
+    lastRun: run,
+    observedAt: now,
+    failures,
+    changes: trackChanges(history.changes ?? [], now, streams, results),
+  };
 }
 
 // Resolve and validate at connection time, including each redirect. Never reuse sockets.

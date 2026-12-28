@@ -108,6 +108,10 @@ New stations start with unknown editorial fields. Replacements retain the stream
 
 The monitor checks published URLs from `main` at 00:17, 06:17, 12:17 and 18:17 UTC. Manual runs use the same checks. PR validation uses synthetic headers only.
 
+The monitor records the scan start time and workflow run ID in the artifact. Streaks use scan time, even if reporting is delayed. Older artifacts and duplicate observations cannot advance the counts. Existing tracking issues gain a timestamp on the next accepted scan.
+
+The reporter saves an accepted scan to the tracking issue before attempting PR changes. If App authentication or a PR operation fails, check the failed step and use **Re-run failed jobs** to retry from the same artifact within two days. The reporter checks for existing proposals and can use a fresh branch after a partial write. A retry leaves observation counts unchanged. If the artifact has expired or a newer scan has run, use the next scheduled check. If the tracking issue itself cannot be saved, check the workflow's issue permissions.
+
 Each scan reads the [FLAC STREAMINFO metadata](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.2) for native FLAC or [Ogg FLAC](https://www.rfc-editor.org/rfc/rfc9639.html#section-10.1). It compares codec, bit depth and sample rate, plus channel count and container when present in the catalog. Only structured observations are saved in the run artifact. The check cannot measure variable bitrate, sustained playback or the resolution of the original recording.
 
 The Actions summary and the **BitDial stream availability** issue list four outcomes.
@@ -127,4 +131,4 @@ Each proposal updates only the affected stream’s supported FLAC fields and ver
 
 ### Archive proposals
 
-Five consecutive 404/410 checks over at least 24 hours qualify for a proposal after confirmation. Restricted feeds and ambiguous failures require review. Incomplete scans and widespread failures pause escalation. Closing the tracking issue resets history. See the [website plan](../PLAN.md) for the selection rules and review policy.
+Five consecutive 404/410 checks over at least 24 hours qualify for a proposal after confirmation. Restricted feeds and ambiguous failures require review. Incomplete scans and widespread failures pause escalation. On each complete scan that passes the outage checks, enabled archive automation closes its stale PRs after recovery, URL replacement, a new restriction or a broken 404/410 streak. This also covers recoveries while proposals were disabled. Deferred checks preserve the previous decision. Closing a proposal manually suppresses it for that streak. Closing the tracking issue resets history. See the [website plan](../PLAN.md) for the selection rules and review policy.
