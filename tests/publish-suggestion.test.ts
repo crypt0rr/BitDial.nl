@@ -9,6 +9,7 @@ const repo = "owner/bitdial";
 const base = "a".repeat(40);
 const branch = "bitdial-suggestion/7/42-1";
 const [original] = readCatalog();
+const audio = { rms: -18.4, peak: -2.1, silenceMs: 300 };
 const format = { codec: "FLAC", container: "Ogg", channels: 2, sampleRate: 96000, bitDepth: 24 } as const;
 
 async function checked(replacement = false) {
@@ -31,6 +32,7 @@ ${target}
 Untrusted free text @example`;
   const result = await suggest(body, undefined, async () => ({
     outcome: "ok",
+    audio,
     format,
     verified: "2026-01-01",
   }));

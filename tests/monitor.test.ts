@@ -88,3 +88,52 @@ test("recheck a missing stream before suggesting archival and preserve decisions
   history.failures[0].proposal = 12;
   assert.equal(advance(history, "new", Date.now(), [s], history.failures)?.failures[0].proposal, 12);
 });
+
+test("audio streaks require matching faults, five checks, a day and the seven-day observation window", () => {
+  const state = sequence(["silent", "silent", "silent", "silent", "silent"]);
+  assert.equal(state.audioStarted, 0);
+  assert(!eligible(state.failures[0], state.audioStarted));
+  assert(eligible(state.failures[0], -6 * 86400000));
+  assert(
+    !eligible(
+      sequence(["stalled", "stalled", "stalled", "stalled", "stalled"], 100).failures[0],
+      -8 * 86400000,
+    ),
+  );
+  assert.equal(sequence(["silent", "stalled", "undecodable"]).failures[0].count, 1);
+  assert.equal(sequence(["silent", "silent"], 13 * 3600000).failures[0].count, 1);
+  assert.equal(sequence(["silent", "ok"]).failures.length, 0);
+  const next = { ...s, id: "two" };
+  assert.equal(
+    advance(
+      empty,
+      "paused",
+      1,
+      [s, next],
+      [s, next].map(({ id, url }) => ({ id, url, outcome: "silent" })),
+    ),
+    null,
+  );
+});
+
+test("audio retries are batched and one bad sample cannot trigger escalation", async () => {
+  const streams = [s, { ...s, id: "two" }, { ...s, id: "three" }];
+  let waits = 0;
+  const results = await scan(
+    streams,
+    empty,
+    async ({ id, url }) => ({
+      id,
+      url,
+      outcome: waits === 0 || id === "three" ? "silent" : id === "two" ? "stalled" : "ok",
+    }),
+    async () => {
+      waits++;
+    },
+  );
+  assert.equal(waits, 1);
+  assert.deepEqual(
+    results.map((r) => r.outcome),
+    ["ok", "error", "silent"],
+  );
+});

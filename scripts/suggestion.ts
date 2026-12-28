@@ -3,12 +3,13 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 import { presets, published, type Station, stationSchema, streamSchema } from "../src/lib/catalog.ts";
+import { audioFailure, measurements } from "./audio-signal.ts";
 import { folder, readStations } from "./catalog.ts";
-import { probe, type Result, resultSchema } from "./monitor.ts";
+import { checkSuggestion, type Result, resultSchema } from "./monitor.ts";
 
 const observationSchema = resultSchema
-  .pick({ format: true, redirectsToHttp: true })
-  .required({ format: true })
+  .pick({ format: true, audio: true, redirectsToHttp: true })
+  .required({ format: true, audio: true })
   .extend({ verified: z.iso.date() });
 export const validatedSchema = z.strictObject({
   observation: observationSchema,
@@ -75,11 +76,11 @@ function stationLabel(name: string) {
 
 type Check = (
   target: Pick<Result, "id" | "url">,
-) => Promise<Pick<Result, "outcome" | "format" | "redirectsToHttp"> & { verified?: string }>;
+) => Promise<Pick<Result, "outcome" | "format" | "audio" | "redirectsToHttp"> & { verified?: string }>;
 export async function suggest(
   body: string,
   files = readStations(),
-  check: Check = probe,
+  check: Check = checkSuggestion,
 ): Promise<Suggestion> {
   const input = readForm(body);
   if (!input || !stationSchema.shape.name.safeParse(input.name).success)
@@ -179,10 +180,21 @@ export async function suggest(
   }
   const {
     outcome,
+    audio,
     format,
     redirectsToHttp,
     verified = new Date().toISOString().slice(0, 10),
   } = await check({ id, url });
+  if (audioFailure(outcome)) {
+    const reason = {
+      silent: "The stream contained at least 18 continuous seconds below −60 dBFS in a 20-second sample.",
+      stalled: "The stream stopped before 20 seconds of audio could be decoded.",
+      undecodable: "The stream returned a FLAC header but its audio could not be decoded.",
+    }[outcome];
+    return {
+      message: `**Audio check needs review.** ${reason} No PR was opened. Please test the direct URL in your player and ask a maintainer to reapply \`check-stream\` when audio is available.`,
+    };
+  }
   if (outcome !== "ok")
     return {
       message: `The stream check returned **${outcome}**. Please check the direct stream URL and mention any access restrictions.`,
@@ -193,6 +205,8 @@ export async function suggest(
         "No supported FLAC header was found. Please provide the broadcaster’s format information for manual review.",
     };
 
+  if (!audio || audio.silenceMs >= 18000 || audio.peak === null)
+    return { message: "No confirmed audio signal. Please ask a maintainer to recheck the stream." };
   const previous = existing?.stream;
   const result = streamSchema.safeParse({
     ...previous,
@@ -231,7 +245,7 @@ export async function suggest(
   return {
     path,
     station,
-    observation: { format, redirectsToHttp, verified },
+    observation: { format, audio, redirectsToHttp, verified },
     message: [
       `**Stream check passed.** BitDial reached the ${previous ? "replacement" : "suggested"} stream and read its FLAC header on ${verified}.`,
       [
@@ -241,6 +255,9 @@ export async function suggest(
         `| Bit depth | ${format.bitDepth}-bit |`,
         `| Sample rate | ${format.sampleRate / 1000} kHz |`,
         `| Channels | ${channels} |`,
+        "| Audio decoding | 20 seconds decoded |",
+        "| Audio signal | Detected |",
+        ...measurements(audio).map(([field, value]) => `| ${field} | ${value} |`),
       ].join("\n"),
       redirectsToHttp
         ? "**Connection warning:** The stream redirects to unencrypted HTTP."

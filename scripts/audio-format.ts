@@ -17,7 +17,11 @@ type Format = z.infer<typeof formatSchema>;
 // RFC 9639 §§8.2 and 10.1. Stop at the end of the first metadata block.
 // A native header is 42 bytes. The Ogg mapping adds a 28-byte page header
 // and 9-byte mapping prefix. Never request the next packet or any frames.
-export function readFormat(input: Readable, signal: AbortSignal): Promise<Format | undefined> {
+export function readFormat(
+  input: Readable,
+  signal: AbortSignal,
+  capture?: (header: Buffer) => void,
+): Promise<Format | undefined> {
   return new Promise((resolve) => {
     const header = Buffer.alloc(79);
     let offset = 0;
@@ -28,6 +32,7 @@ export function readFormat(input: Readable, signal: AbortSignal): Promise<Format
       input.off("close", stop);
       input.off("error", stop);
       signal.removeEventListener("abort", stop);
+      capture?.(header.subarray(0, offset));
       resolve(format);
     }
     function stop() {
