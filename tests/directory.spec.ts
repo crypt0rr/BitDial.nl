@@ -1,18 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
 import { readCatalog } from "../scripts/catalog.ts";
-import { presets } from "../src/lib/catalog.ts";
+import { otherName, presets } from "../src/lib/catalog.ts";
 import { cover } from "../src/lib/cover.ts";
+import { fold } from "../src/lib/text.ts";
 
 const entries = readCatalog();
-// Mirror the search box, which folds accents and covers more than the station name.
+// Mirror the search box, which covers more than the station name.
 const found = (word: string) =>
-  entries.filter(({ station: s }) =>
-    [s.name, s.network, ...s.genres]
-      .join(" ")
-      .normalize("NFD")
-      .replace(/\p{M}/gu, "")
-      .toLowerCase()
-      .includes(word),
+  entries.filter(({ station: s, stream }) =>
+    fold([s.name, s.network, otherName(stream.note), ...s.genres].join(" ")).includes(word),
   );
 test("each published row and every downloadable M3U agree with Git", async ({ page, request }) => {
   await page.goto("/");
@@ -147,6 +143,28 @@ for (const width of [390, 1280]) {
     expect(external).toEqual([]);
   });
 }
+test("search finds everyday country names and the other names of a station", async ({ page }) => {
+  await page.goto("/");
+  const search = page.getByRole("searchbox");
+  const visible = () =>
+    page.locator("article:visible").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.id));
+  for (const [country, typed] of [
+    ["CZ", "Czech Republic"],
+    ["GB", "UK"],
+    ["NL", "Holland"],
+    ["TR", "Turkey"],
+    ["US", "USA"],
+  ]) {
+    await search.fill(typed);
+    expect(await visible(), typed).toEqual(
+      expect.arrayContaining(entries.filter((e) => e.station.country === country).map((e) => e.stream.id)),
+    );
+  }
+  for (const { stream } of entries.filter((e) => otherName(e.stream.note))) {
+    await search.fill(otherName(stream.note));
+    expect(await visible(), stream.note).toContain(stream.id);
+  }
+});
 test("manual copy fallback", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
   await page.goto("/");

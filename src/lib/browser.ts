@@ -16,14 +16,23 @@ const boxes = Array.from(options.querySelectorAll("input"));
 const presets = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-preset]"));
 const list = get("#rows");
 const rows = Array.from(list.querySelectorAll("article"), (el) => {
-  const { name, genre = "", country = "", network = "", depth = "", rate = "", presets = "" } = el.dataset;
+  const {
+    name,
+    genre = "",
+    country = "",
+    network = "",
+    also = "",
+    depth = "",
+    rate = "",
+    presets = "",
+  } = el.dataset;
   return {
     el,
     country,
     depth: parseInt(depth, 10),
     rate: parseFloat(rate),
     presets: presets.split(" "),
-    search: fold([name, genre, country, network].join(" ")),
+    search: fold([name, genre, country, network, also].join(" ")),
   };
 });
 let preset = "all";
