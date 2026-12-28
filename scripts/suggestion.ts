@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 import { presets, published, type Station, stationSchema, streamSchema } from "../src/lib/catalog.ts";
+import { letters } from "../src/lib/text.ts";
 import { audioFailure, measurements } from "./audio-signal.ts";
 import { folder, readStations } from "./catalog.ts";
 import { checkSuggestion, explain, type Result, resultSchema } from "./monitor.ts";
@@ -65,20 +66,12 @@ function tags(spellings: Map<string, string>, value = "") {
 
 const metadataSchema = stationSchema.omit({ name: true, streams: true });
 
-// Unicode normalization leaves these letters whole.
-const latin = new Map(
-  Object.entries({ ß: "ss", æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i" }),
-);
-
 // Filenames and stream IDs are permanent, so return nothing instead of dropping other letters.
 // Only a bracketed name in another script is left out: "Example (Пример)" becomes example.
 function slug(name: string) {
-  const text = name
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[\p{M}\p{Lm}\p{Cf}]/gu, "")
-    .replace(/\p{L}/gu, (letter) => latin.get(letter) ?? letter)
-    .replace(/\([^()]*\)/g, (part) => (/\p{L}/u.test(part) && !/[a-z]/.test(part) ? "" : part));
+  const text = letters(name).replace(/\([^()]*\)/g, (part) =>
+    /\p{L}/u.test(part) && !/[a-z]/.test(part) ? "" : part,
+  );
   return /[^a-z\P{L}]/u.test(text) ? "" : text.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 

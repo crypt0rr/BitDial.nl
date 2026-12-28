@@ -3,6 +3,7 @@ import test from "node:test";
 import { readCatalog } from "../scripts/catalog.ts";
 import { playlist, presets, publicURL, published, stationSchema } from "../src/lib/catalog.ts";
 import { countryFlag } from "../src/lib/flag.ts";
+import { fold } from "../src/lib/text.ts";
 
 const [{ station, stream }] = readCatalog();
 test("only public addresses and clean metadata", () => {
@@ -102,4 +103,17 @@ test("country validation is independent of SVG availability", () => {
   assert.match(countryFlag("GB") ?? "", /<svg/);
   assert.equal(countryFlag("GB", "tests/fixtures"), null);
   assert.equal(countryFlag(null), null);
+});
+
+test("search text ignores accents, apostrophes, hyphens and letters without a decomposition", () => {
+  for (const [typed, name] of [
+    ["frequence 3", "Fréquence 3"],
+    ["La Pop’ulaire", "La Pop'ulaire"],
+    ["la populaire", "La Pop'ulaire"],
+    ["radio lodz", "Radio Łódź"],
+    ["tromso grossstadt", "Tromsø Großstadt"],
+    ["hiphop", "Hip-Hop"],
+    ["drum and bass", "Drum & Bass"],
+  ])
+    assert.equal(fold(typed), fold(name));
 });
