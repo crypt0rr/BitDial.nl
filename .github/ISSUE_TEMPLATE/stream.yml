@@ -6,6 +6,7 @@ body:
     attributes:
       value: |
         Share one stream per issue. You don't need to know the audio specifications.
+        If the bot opens a pull request, it credits your GitHub username and uses your GitHub noreply address for commit co-authorship.
         This issue is public. Never include logins, access tokens or private links.
   - type: input
     id: station

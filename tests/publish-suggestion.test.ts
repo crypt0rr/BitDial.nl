@@ -48,7 +48,12 @@ Untrusted free text @example`;
 
 function github(t: TestContext, body: string) {
   const data = {
-    current: { body, state: "open", labels: [{ name: "check-stream" }] },
+    current: {
+      user: { type: "User", login: "Radio-Fan", id: 12345 } as unknown,
+      body,
+      state: "open",
+      labels: [{ name: "check-stream" }],
+    },
     latest: base,
     pulls: [] as { number: number; head: { ref: string; repo: { full_name: string } } }[],
     rejectWrite: false,
@@ -80,7 +85,10 @@ for (const replacement of [false, true]) {
   test(`publish one validated ${replacement ? "replacement" : "new station"} on a review branch`, async (t) => {
     const { options, json, path } = await checked(replacement);
     const { writes } = github(t, options.event.issue.body);
-    assert.match((await publishSuggestion(options)) ?? "", /Opened PR #123/);
+    assert.equal(
+      await publishSuggestion(options),
+      "Thanks for the suggestion, @Radio-Fan! Opened PR #123 for review.",
+    );
     assert.deepEqual(
       writes.map((w) => [w.method, w.path]),
       [
@@ -92,6 +100,17 @@ for (const replacement of [false, true]) {
     const [ref, file, pr] = writes.map((w) => w.payload);
     assert.deepEqual(ref, { ref: `refs/heads/${branch}`, sha: base });
     assert.equal(file.branch, branch);
+    const trailer = "Co-authored-by: Radio-Fan <12345+Radio-Fan@users.noreply.github.com>";
+    assert.equal(file.message, `${pr.title}\n\n${trailer}`);
+    assert.equal(
+      execFileSync("git", ["interpret-trailers", "--parse"], {
+        input: file.message,
+        encoding: "utf8",
+      }).trim(),
+      trailer,
+    );
+    assert.match(pr.body, /Suggested by @Radio-Fan/);
+    assert.doesNotMatch(pr.body, /noreply/);
     assert.deepEqual(Buffer.from(file.content, "base64"), json);
     if (replacement) {
       assert.equal(path, original.path);
@@ -105,6 +124,26 @@ for (const replacement of [false, true]) {
     assert.doesNotMatch(pr.body, /Untrusted|@example/);
   });
 }
+
+test("bots, deleted accounts and invalid identities get no attribution", async (t) => {
+  const { options } = await checked();
+  const { data, writes } = github(t, options.event.issue.body);
+  const user = { type: "User", login: "listener", id: 123 };
+  for (const identity of [
+    null,
+    undefined,
+    { ...user, type: "Bot" },
+    { ...user, login: "ghost" },
+    { ...user, login: "bad\nreply=forged" },
+    { ...user, id: -1 },
+  ]) {
+    data.current.user = identity;
+    assert.equal(await publishSuggestion(options), "Opened PR #123 for review.");
+    const [, file, pr] = writes.splice(0);
+    assert.equal(file.payload.message, pr.payload.title);
+    assert.doesNotMatch(pr.payload.body, /Suggested by/);
+  }
+});
 
 test("rechecks find an open PR beyond page one and preserve reviewer edits", async (t) => {
   const { options } = await checked();

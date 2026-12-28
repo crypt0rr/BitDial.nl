@@ -100,6 +100,8 @@ Enable Issues. GitHub makes [issue templates](https://docs.github.com/en/communi
 3. After validation, a separate job reconstructs the station file from the approved form and measured format. It confirms the file matches the validated edit and checks that `main` and the issue are still current. The App opens a PR from a `bitdial-suggestion/` branch and the checker replies on the issue with the PR number.
 4. Review the [catalog fields](../CONTRIBUTING.md#editing-stations), verify the submitted website and metadata, and check restrictions in **Additional details**. Older forms still work, but their notes are never imported. Wait for the PR checks and human approval. The workflow never merges. Merging the PR closes the suggestion issue.
 
+The bot credits the issue opener on new suggestion PRs and commits using their GitHub username and ID-based noreply address. It skips bots and unavailable identities. Keep the repository squash merge default set to include commit details (`COMMIT_MESSAGES`) and retain the contributor’s `Co-authored-by` trailer at the end of the squash commit message. After merging, check the commit on `main` for the contributor’s profile link.
+
 If the issue changes or `main` moves during validation, review the latest suggestion and remove and reapply the label. Closed or unlabeled issues are skipped. A recheck links to any existing open suggestion PR for that issue and preserves reviewer edits. To regenerate from a revised submission, close the old PR first and reapply the label.
 
 With `MONITOR_APP_CLIENT_ID` unset, the checker offers a downloadable patch for 14 days. A configured App with missing credentials reports an error in the workflow.

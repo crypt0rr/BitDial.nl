@@ -9,7 +9,17 @@ const eventSchema = z.object({
   label: z.object({ name: z.literal("check-stream") }),
   issue: z.object({ number: z.int().positive(), body: z.string(), state: z.literal("open") }),
 });
-type Issue = { state: string; body: string | null; labels: { name: string }[] };
+// Only GitHub's issue author can supply attribution, never form text or the labeler.
+const contributorSchema = z.object({
+  type: z.literal("User"),
+  id: z.int().positive(),
+  login: z
+    .string()
+    .max(39)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i)
+    .refine((login) => login.toLowerCase() !== "ghost"),
+});
+type Issue = { user: unknown; state: string; body: string | null; labels: { name: string }[] };
 
 export async function publishSuggestion(options: {
   repo: string;
@@ -58,6 +68,7 @@ export async function publishSuggestion(options: {
   )
     return;
 
+  const author = contributorSchema.safeParse(current.user).data;
   const action = existsSync(path) ? "Replace stream URL for" : "Add station";
   const pr = await createStationPull(api, app, {
     base,
@@ -65,13 +76,16 @@ export async function publishSuggestion(options: {
     path,
     json: edit.json,
     title: `${action} ${basename(path, ".json")} (issue #${issue.number})`,
+    coAuthor: author ? `${author.login} <${author.id}+${author.login}@users.noreply.github.com>` : undefined,
     body: [
       `Closes #${issue.number}`,
+      ...(author ? [`Suggested by @${author.login}`] : []),
       message,
       `[Validated edit and checks](https://github.com/${repo}/actions/runs/${run}) for \`${path}\`.`,
     ].join("\n\n"),
   });
-  return `Opened PR #${pr.number} for review.`;
+  const thanks = author ? `Thanks for the suggestion, @${author.login}! ` : "";
+  return `${thanks}Opened PR #${pr.number} for review.`;
 }
 
 if (import.meta.main) {
