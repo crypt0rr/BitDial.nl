@@ -1,0 +1,27 @@
+{
+  "name": "Intense Radio",
+  "genres": ["Dance", "House", "Trance"],
+  "languages": [],
+  "country": "NL",
+  "website": "https://www.intenseradio.net",
+  "streams": [
+    {
+      "id": "intense-radio-flac",
+      "url": "https://secure.live-streams.nl/flac.ogg",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
