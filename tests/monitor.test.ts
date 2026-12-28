@@ -3,7 +3,15 @@ import type { IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { readCatalog } from "../scripts/catalog.ts";
-import { advance, eligible, type History, probe, type Result, scan } from "../scripts/monitor.ts";
+import {
+  advance,
+  eligible,
+  type History,
+  historySchema,
+  probe,
+  type Result,
+  scan,
+} from "../scripts/monitor.ts";
 
 const [entry] = readCatalog();
 const s = entry.stream;
@@ -134,6 +142,18 @@ test("an audio streak that an earlier version recorded keeps its archive proposa
   Object.assign(history.failures[0], { missing: 0, proposal: 7 });
   const next = advance(history, "new", 5 * sixHours, [s], [{ id: s.id, url: s.url, outcome: "silent" }]);
   assert.deepEqual([next?.failures[0].missing, next?.failures[0].proposal], [6, 7]);
+});
+
+test("after a revert, state from the newer version loses only what this version cannot read", () => {
+  const { failures } = JSON.parse(JSON.stringify(sequence(["404", "404"])));
+  const later = { ...failures[0], id: "later", outcome: "later-outcome" };
+  const state = {
+    lastRun: "2",
+    later: true,
+    failures: [{ ...failures[0], later: true }, later],
+    changes: [],
+  };
+  assert.deepEqual(historySchema.parse(state), { lastRun: "2", failures, changes: [] });
 });
 
 test("audio retries are batched and one bad sample cannot trigger escalation", async () => {

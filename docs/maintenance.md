@@ -112,7 +112,7 @@ New stations start with unknown editorial fields. Replacements retain the stream
 
 The monitor is scheduled to check published URLs from `main` at 00:17, 06:17, 12:17 and 18:17 UTC. GitHub can start a run hours late or drop it, so expect two to four checks a day. Manual runs use the same checks. PR validation uses synthetic fixtures without contacting broadcasters.
 
-The monitor records the scan start time and workflow run ID in the artifact. Streaks use scan time, even if reporting is delayed. Older artifacts and duplicate observations cannot advance the counts. Existing tracking issues gain a timestamp on the next accepted scan.
+The monitor records the scan start time and workflow run ID in the artifact. Streaks use scan time, even if reporting is delayed. Older artifacts and duplicate observations cannot advance the counts. Existing tracking issues gain a timestamp on the next accepted scan. After a revert, the older version ignores state fields and entries it does not know, which restarts only those counts. A version without this rule stops with `Unrecognized key`. In that case, close the tracking issue to start with a new one.
 
 The reporter saves an accepted scan to the tracking issue before attempting PR changes. If App authentication or a PR operation fails, check the failed step and use **Re-run failed jobs** to retry from the same artifact within two days. The reporter checks for existing proposals and can use a fresh branch after a partial write. A retry leaves observation counts unchanged. If the artifact has expired or a newer scan has run, use the next scheduled check. If the tracking issue itself cannot be saved, check the workflow's issue permissions.
 

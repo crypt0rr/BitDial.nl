@@ -34,7 +34,17 @@ export const scanSchema = z.strictObject({
   observedAt: z.int().positive().max(8640000000000000),
   results: resultSchema.array(),
 });
-const failure = resultSchema.extend({
+// The saved state can come from a newer version that was reverted. Drop fields and entries this version
+// does not know, so a revert restarts single counts instead of stopping the monitor.
+const known = <T extends z.ZodType>(item: T) =>
+  z.array(z.unknown()).transform((list) =>
+    list.flatMap((value) => {
+      const { success, data } = item.safeParse(value);
+      return success ? [data] : [];
+    }),
+  );
+const failure = z.object({
+  ...resultSchema.shape,
   first: z.int(),
   last: z.int(),
   count: z.int(),
@@ -42,13 +52,13 @@ const failure = resultSchema.extend({
   missingSince: z.int(),
   proposal: z.int().positive().optional(),
 });
-export const historySchema = z.strictObject({
+export const historySchema = z.object({
   lastRun: z.string(),
   audioStarted: z.int().optional(),
   observedAt: z.int().optional(),
   proposalsPending: z.boolean().optional(),
-  failures: z.array(failure),
-  changes: z.array(changeSchema).optional(),
+  failures: known(failure),
+  changes: known(changeSchema).optional(),
 });
 export type History = z.infer<typeof historySchema>;
 const day = 86400000;

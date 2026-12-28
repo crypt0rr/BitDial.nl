@@ -4,7 +4,7 @@ import { type Stream, streamSchema } from "../src/lib/catalog.ts";
 import { differences, formatSchema } from "./audio-format.ts";
 import type { Result } from "./monitor.ts";
 
-export const changeSchema = z.strictObject({
+export const changeSchema = z.object({
   id: z.string(),
   url: z.string(),
   baseline: z.string(),
