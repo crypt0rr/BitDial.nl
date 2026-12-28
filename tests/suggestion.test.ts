@@ -286,17 +286,29 @@ test("unsafe, duplicate and ambiguous suggestions cannot trigger a request", asy
 });
 
 test("unavailable, unverifiable and unsupported streams get feedback without a patch", async () => {
-  const observations: Pick<Result, "outcome" | "format">[] = [
-    { outcome: "denied" },
-    { outcome: "unexpected" },
-    { outcome: "ok" },
-    { outcome: "ok", format: { codec: "Opus", container: "Ogg" } },
-    { outcome: "ok", format: { ...format, sampleRate: 32000 } },
+  const observations: [Pick<Result, "outcome" | "audio" | "format">, RegExp][] = [
+    [{ outcome: "denied" }, /denied.*access restrictions/],
+    [{ outcome: "unexpected" }, /web page or a playlist file/],
+    [{ outcome: "ok" }, /No supported FLAC header/],
+    [{ outcome: "ok", format: { codec: "Opus", container: "Ogg" } }, /Opus, a lossy format/],
+    [{ outcome: "ok", audio, format: { ...format, sampleRate: 32000 } }, /outside the catalog/],
   ];
-  for (const observation of observations) {
+  for (const [observation, feedback] of observations) {
     const result = await suggest(form(), files, async (s) => ({ ...s, ...observation }));
     assert.equal(result.station, undefined);
-    assert.ok(result.message);
+    assert.match(result.message, feedback);
+  }
+});
+
+test("common form mistakes name the field to change", async () => {
+  for (const [body, feedback] of [
+    [form("New", "radio.example.org/live.flac"), /starts with http/],
+    [form("New", `<${url}>`), /brackets/],
+    [form("New", url, "None"), /new station, leave \*\*Replaces stream ID\*\* blank/],
+    [form("New", url, undefined, { Website: "https://radio.example.org/#/live" }), /website.*after a #/],
+  ] as const) {
+    const result = await suggest(body, files, async () => assert.fail("unexpected request"));
+    assert.match(result.message, feedback);
   }
 });
 

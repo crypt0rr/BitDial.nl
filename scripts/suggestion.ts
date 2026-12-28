@@ -106,7 +106,7 @@ export async function suggest(
   if (!streamSchema.shape.url.safeParse(url).success)
     return {
       message:
-        "Please provide a permanent public HTTP or HTTPS stream URL without credentials, private keys or tokens.",
+        "Please provide one permanent public stream URL that starts with http:// or https://. Leave out brackets, credentials, private keys, tokens and anything after a # sign.",
     };
   // HTML, such as a comment, can hide the real URL or a replacement from whoever reviews the rendered issue.
   if (Object.values(input).some((value) => value?.includes("<")))
@@ -146,7 +146,7 @@ export async function suggest(
   if (replaces && (!existing || existing.station.name !== name))
     return {
       message:
-        "The station and stream ID don't match a published entry. Use “Suggest a new URL” in the station details.",
+        "The station and stream ID don't match a published entry. For a new station, leave **Replaces stream ID** blank. For a replacement, use “Suggest a new URL” in the station details.",
     };
   const id = replaces || `${base}-flac`;
   const path = existing ? files.get(existing.station) : join(folder, `${base}.json`);
@@ -203,7 +203,7 @@ export async function suggest(
     if (field === "website")
       return {
         message:
-          "Provide a public HTTP or HTTPS website without credentials or tokens, or leave Website blank.",
+          "Start the website with http:// or https:// and leave out credentials, tokens and anything after a # sign, or leave Website blank.",
       };
     return {
       message:
@@ -227,11 +227,18 @@ export async function suggest(
       message: `**Audio check needs review.** ${reason} No PR was opened. Please test the direct URL in your player and ask a maintainer to reapply \`check-stream\` when audio is available.`,
     };
   }
+  if (outcome === "unexpected")
+    return {
+      message:
+        "The address did not return audio. A web page or a playlist file such as M3U or PLS cannot be listed. Open it and submit the stream address it points to.",
+    };
   if (outcome !== "ok")
     return {
       message: `The stream check returned **${outcome}**. Please check the direct stream URL and mention any access restrictions.`,
     };
-  if (format?.codec !== "FLAC")
+  if (format && format.codec !== "FLAC")
+    return { message: `This stream uses ${format.codec}, a lossy format. BitDial lists lossless streams.` };
+  if (!format)
     return {
       message:
         "No supported FLAC header was found. Please provide the broadcaster’s format information for manual review.",
