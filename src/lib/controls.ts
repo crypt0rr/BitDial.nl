@@ -144,6 +144,8 @@ for (const el of document.querySelectorAll("article")) {
     player.hidden = false;
     showControls("playing");
     get("#playing-name").textContent = name;
+    // Lock screens and media keys otherwise show the page title.
+    if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: name });
     button.classList.add("playing");
     button.setAttribute("aria-label", `Stop ${name}`);
     button.title = "Stop playback";

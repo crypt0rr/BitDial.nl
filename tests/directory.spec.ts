@@ -202,6 +202,7 @@ test("live player switches streams, survives filtering and disconnects on stop",
   const first = await audio.elementHandle();
   await buttons.nth(1).click();
   await expect(page.locator("#playing-name")).toHaveText(playable[1].station.name);
+  expect(await page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe(playable[1].station.name);
   await expect(page.locator("#playing-state")).toContainText("Live");
   await expect(audio).toHaveCount(1);
   expect(await first?.getAttribute("src")).toBeNull();
