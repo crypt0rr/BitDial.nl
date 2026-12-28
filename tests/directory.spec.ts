@@ -4,6 +4,16 @@ import { presets } from "../src/lib/catalog.ts";
 import { cover } from "../src/lib/cover.ts";
 
 const entries = readCatalog();
+// Mirror the search box, which folds accents and covers more than the station name.
+const found = (word: string) =>
+  entries.filter(({ station: s }) =>
+    [s.name, s.network, ...s.genres]
+      .join(" ")
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .includes(word),
+  );
 test("each published row and every downloadable M3U agree with Git", async ({ page, request }) => {
   await page.goto("/");
   expect(await page.locator("article code").allTextContents()).toEqual(entries.map((e) => e.stream.url));
@@ -80,9 +90,7 @@ for (const width of [390, 1280]) {
     await page.keyboard.press("/");
     await expect(search).toBeFocused();
     await search.fill("frequence");
-    await expect(page.locator("article:visible")).toHaveCount(
-      entries.filter((e) => e.station.name.startsWith("Fréquence")).length,
-    );
+    await expect(page.locator("article:visible")).toHaveCount(found("frequence").length);
     await search.fill("");
     await page.locator('[data-preset="hi"]').click();
     await expect(page.locator("article:visible")).toHaveCount(
@@ -92,7 +100,7 @@ for (const width of [390, 1280]) {
     await page.reload();
     await expect(search).toHaveValue("Retro");
     await expect(page.locator("article:visible")).toHaveCount(
-      entries.filter((e) => presets[2].matches(e.stream) && e.station.name.includes("Retro")).length,
+      found("retro").filter((e) => presets[2].matches(e.stream)).length,
     );
     await search.fill("no-results-here");
     await page.locator("#empty button").click();
@@ -100,9 +108,11 @@ for (const width of [390, 1280]) {
     await page.locator("#filters").click();
     await expect(page.locator("#options")).toBeVisible();
     const genre = entries.flatMap((e) => e.station.genres)[0];
-    const box = page.getByRole("checkbox", { name: genre, exact: true });
+    const option = (group: string, name: string) =>
+      page.getByRole("group", { name: group }).getByRole("checkbox", { name, exact: true });
+    const box = option("Genre", genre);
     await box.check();
-    await page.getByRole("checkbox", { name: "24-bit", exact: true }).check();
+    await option("Bit depth", "24-bit").check();
     await expect(page.locator("article:visible")).toHaveCount(
       entries.filter((e) => e.station.genres.includes(genre) && e.stream.bitDepth === 24).length,
     );
@@ -185,6 +195,8 @@ test("live player switches streams, survives filtering and disconnects on stop",
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/");
   const playable = entries.filter(({ stream }) => stream.url.startsWith("https:") && !stream.redirectsToHttp);
+  // The browser drops a default port and lowercases the host.
+  const requested = playable.map(({ stream }) => new URL(stream.url).href);
   const buttons = page.locator(".listen");
   expect(await page.locator("article:has(.listen) code").allTextContents()).toEqual(
     playable.map(({ stream }) => stream.url),
@@ -193,7 +205,7 @@ test("live player switches streams, survives filtering and disconnects on stop",
   const audio = page.locator("#player audio");
   await buttons.first().press("Enter");
   await expect(page.locator("#playing-state")).toContainText("Live");
-  expect(requests[0]).toBe(playable[0].stream.url);
+  expect(requests[0]).toBe(requested[0]);
   await page.locator("#mute").click();
   await expect(audio).toHaveJSProperty("muted", true);
   await page.locator("#volume").press("ArrowLeft");
@@ -205,7 +217,7 @@ test("live player switches streams, survives filtering and disconnects on stop",
   await expect(page.locator("#playing-state")).toContainText("Live");
   await expect(audio).toHaveCount(1);
   expect(await first?.getAttribute("src")).toBeNull();
-  expect(requests).toContain(playable[1].stream.url);
+  expect(requests).toContain(requested[1]);
   await page.getByRole("searchbox").fill("no station matches this");
   await expect(page.locator("#player")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);

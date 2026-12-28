@@ -42,7 +42,8 @@ function readForm(body: string) {
     if (!sections[i].startsWith(`${label}\n`)) return;
     const value = sections[i].slice(label.length).trim();
     if (value.includes("\n")) return;
-    values.push(value === "_No response_" ? "" : value);
+    // Pages collapse repeated spaces, so keep the catalog text identical to what they show.
+    values.push(value === "_No response_" ? "" : value.replace(/\s+/g, " "));
   }
   const [name, url, replaces, country, genres, network, website, languages] = values;
   if (name && url) return { name, url, replaces, country, genres, network, website, languages };

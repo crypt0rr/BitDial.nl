@@ -150,6 +150,21 @@ test("original issues and blank optional fields produce the same station", async
   assert.deepEqual(result.station.genres, []);
 });
 
+test("stray spaces and tabs in names and tags are collapsed", async () => {
+  const body = form("Écho  \tFM", url, undefined, {
+    Genres: "Smooth  Jazz,\u00a0Pop",
+    Network: "Écho\u00a0 Radio",
+  });
+  const { station } = await suggest(body, files, async () => ({ outcome: "ok", audio, format }));
+  assert.equal(station?.name, "Écho FM");
+  assert.deepEqual(station?.genres, ["Smooth Jazz", "Pop"]);
+  assert.equal(station?.network, "Écho Radio");
+  const broken = await suggest(form("New", `${url} extra`), files, async () =>
+    assert.fail("unexpected request"),
+  );
+  assert.equal(broken.path, undefined);
+});
+
 test("invalid station metadata is rejected before probing", async () => {
   for (const [label, value] of [
     ["Country", "France"],
