@@ -114,6 +114,16 @@ test("import distribution and exact preset boundaries", () => {
     ]),
     /^#EXTM3U\r\n#EXTINF:-1,München \(Germany only\)/,
   );
+  // Players must not take part of the name for an artist.
+  assert.match(
+    playlist([
+      {
+        station: { ...station, name: "GGRN - Global Radio" },
+        stream: { ...stream, restriction: "Germany, Austria" },
+      },
+    ]),
+    /#EXTINF:-1,GGRN: Global Radio \(Germany; Austria\) \[/,
+  );
 });
 
 test("publication links reject credential parameters without disclosing their values", () => {

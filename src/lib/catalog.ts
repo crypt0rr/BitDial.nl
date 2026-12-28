@@ -152,14 +152,14 @@ export const presets = [
   },
 ];
 
+// VLC and Strawberry read "A - B" as artist and title. VLC also splits at the first comma.
+export function playlistTitle({ station, stream: s }: Entry) {
+  const name = station.name + (s.restriction ? ` (${s.restriction})` : "");
+  return `${name.replaceAll(" - ", ": ").replaceAll(",", ";")} [${s.codec} ${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz]`;
+}
+
 export function playlist(entries: Entry[]) {
   const lines = ["#EXTM3U"];
-  for (const { station, stream: s } of entries) {
-    const access = s.restriction ? ` (${s.restriction})` : "";
-    lines.push(
-      `#EXTINF:-1,${station.name}${access} [${s.codec} ${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz]`,
-      s.url,
-    );
-  }
+  for (const entry of entries) lines.push(`#EXTINF:-1,${playlistTitle(entry)}`, entry.stream.url);
   return `${lines.join("\r\n")}\r\n`;
 }

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { readCatalog } from "../scripts/catalog.ts";
-import { otherName, presets } from "../src/lib/catalog.ts";
+import { otherName, playlistTitle, presets } from "../src/lib/catalog.ts";
 import { cover } from "../src/lib/cover.ts";
 import { fold } from "../src/lib/text.ts";
 
@@ -35,12 +35,9 @@ test("each published row and every downloadable M3U agree with Git", async ({ pa
     const lines = text.trimEnd().split(/\r?\n/);
     expect(lines.shift()).toBe("#EXTM3U");
     expect(lines.length).toBe(items.length * 2);
-    for (const { station, stream: s } of items) {
-      const label = s.restriction ? `${station.name} (${s.restriction})` : station.name;
-      expect(lines.shift()).toBe(
-        `#EXTINF:-1,${label} [${s.codec} ${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz]`,
-      );
-      expect(lines.shift()).toBe(s.url);
+    for (const entry of items) {
+      expect(lines.shift()).toBe(`#EXTINF:-1,${playlistTitle(entry)}`);
+      expect(lines.shift()).toBe(entry.stream.url);
     }
   }
 });
