@@ -164,3 +164,33 @@ test("generic binary responses need a valid identification header and a successf
     assert.equal(result.format?.codec, outcome === "ok" ? "FLAC" : undefined);
   }
 });
+
+test("playback advisories are separate from format counts and proposal evidence", () => {
+  const rows = ["downgrade", "restored", "stable", "plain", "unavailable"].map((id) => ({
+    ...expected,
+    id,
+    url: `${id === "plain" ? "http" : "https"}://radio.example.org/${id}`,
+    redirectsToHttp: id !== "downgrade",
+  }));
+  const results = rows.map(({ id, url }) =>
+    resultSchema.parse({
+      id,
+      url,
+      outcome: id === "unavailable" ? "denied" : "ok",
+      format: observation,
+      redirectsToHttp: id === "downgrade" || id === "stable" ? true : undefined,
+    }),
+  );
+  const report = formatReport(rows, results);
+  assert.equal(report.matched, 4);
+  assert.equal(report.skipped, 1);
+  assert.match(report.markdown, /downgrade.*HTTPS → HTTP/);
+  assert.match(report.markdown, /restored.*HTTPS restored/);
+  assert.doesNotMatch(report.markdown, /\*\*(stable|plain|unavailable)\*\*/);
+  const state = advance({ lastRun: "", failures: [] }, "run", 0, rows, results);
+  assert.deepEqual(state?.changes, []);
+  assert.deepEqual(
+    state?.failures.map((f) => f.id),
+    ["unavailable"],
+  );
+});

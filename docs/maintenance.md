@@ -123,6 +123,8 @@ The Actions summary and the **BitDial stream availability** issue list four outc
 
 Mismatches and unverified formats produce an Actions warning. They never trigger archive proposals or write directly to the catalog. Review differences against the broadcaster’s information before editing the catalog. A clean subsequent check clears the warning in the tracking issue.
 
+The **Browser playback changes** section flags successful HTTPS checks when a redirect to HTTP appears or disappears. Verify from another location before updating `redirectsToHttp` in the station file. These advisories leave format counts unchanged and never trigger a PR on their own.
+
 ### Format change proposals
 
 With `FORMAT_PROPOSALS=true`, the monitor proposes a change after at least **29 consecutive identical observations spanning seven days**. The first reading starts the clock. Report-only observations count toward the threshold. A gap longer than 12 hours, an unavailable or unreadable response, a changed URL, a revised catalog format or a different observation restarts the streak. Incomplete scans and widespread outages pause processing.
