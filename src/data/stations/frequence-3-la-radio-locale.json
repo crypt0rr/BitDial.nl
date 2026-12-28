@@ -1,0 +1,28 @@
+{
+  "name": "Fréquence 3 La Radio Locale",
+  "network": "Fréquence 3",
+  "genres": ["Top 40", "Pop", "Dance"],
+  "languages": ["French"],
+  "country": "FR",
+  "website": "https://www.frequence3.com",
+  "streams": [
+    {
+      "id": "frequence-3-la-radio-locale-flac",
+      "url": "https://frequence3.net-radio.fr/frequence3-fm37.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
