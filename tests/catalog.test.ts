@@ -34,6 +34,21 @@ test("only public addresses and clean metadata", () => {
     assert.equal(stationSchema.safeParse({ ...station, ...change }).success, false);
   }
 });
+test("reject unknown containers, contradictory redirects and future dates", () => {
+  const valid = (change: object) =>
+    stationSchema.safeParse({ ...station, streams: [{ ...stream, redirectsToHttp: undefined, ...change }] })
+      .success;
+  const verified = (days: number) => ({
+    ...stream.source,
+    verified: new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10),
+  });
+  assert(valid({ container: "Ogg" }));
+  assert(!valid({ container: "OGG" }));
+  assert(valid({ url: "https://radio.example.org/live", redirectsToHttp: true }));
+  assert(!valid({ url: "http://radio.example.org/live", redirectsToHttp: true }));
+  assert(valid({ source: verified(0) }));
+  assert(!valid({ source: verified(30) }));
+});
 test("reject duplicates and hide archived variants", () => {
   assert.throws(() => published([station, station]), /Duplicate stream ID/);
   assert.throws(

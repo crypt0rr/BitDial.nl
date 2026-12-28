@@ -35,7 +35,10 @@ const link = z
       ),
     "Expected a public HTTP(S) URL without credentials or private query parameters",
   );
-const date = z.iso.date();
+// Time zones differ by less than a day.
+const date = z.iso
+  .date()
+  .refine((day) => Date.parse(day) < Date.now() + 86_400_000, "Expected a date that is not in the future");
 const bitrate = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("variable") }),
   z.strictObject({ mode: z.literal("typical"), kbps: z.int().positive(), source: link }),
@@ -55,7 +58,8 @@ export const streamSchema = z
       .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
     url: link,
     codec: z.enum(["FLAC", "ALAC", "PCM"]),
-    container: text.optional(),
+    // The monitor compares these names exactly. "OGG" would read as a changed format.
+    container: z.enum(["Ogg", "Native FLAC", "MP4", "CAF", "WAV"]).optional(),
     bitDepth: z.union([z.literal(16), z.literal(24), z.literal(32)]),
     sampleRate: z.int().min(44100).max(768000),
     channels: z.int().min(1).max(32).nullable(),
@@ -74,6 +78,10 @@ export const streamSchema = z
   .refine(
     (s) => (s.status === "archived") === Boolean(s.archive),
     "Archived streams require a reason and date",
+  )
+  .refine(
+    (s) => !(s.redirectsToHttp && s.url.startsWith("http:")),
+    "Remove redirectsToHttp, which only applies to HTTPS addresses",
   );
 
 const tags = z
