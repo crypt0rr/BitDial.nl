@@ -72,6 +72,8 @@ curl -fsSI https://bitdial.nl/playlists/Lossless-Radio.m3u
 curl -fsSI 'https://www.bitdial.nl/?genre=Jazz'
 ```
 
+Browsers can reuse the hashed `/_astro/` files for ten minutes, which covers a visit to several pages. Avoid a longer lifetime, `immutable` or `stale-while-revalidate` there. Header rules also apply to 404 responses, so a file that is briefly missing during a release would stay missing in the visitor's browser.
+
 ## Configure the GitHub App
 
 The site can deploy without this App. Configure it for automatic review PRs from suggestions or scheduled checks.
