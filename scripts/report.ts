@@ -54,14 +54,20 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   const { results, observedAt: now } = scan;
   const latest = await api<{ sha: string }>("commits/main");
   const retry = history.lastRun === run;
-  if (latest.sha !== sha) return;
+  // The run still succeeds. Explain why the tracking issue stays as it is.
+  const skip = (reason: string) =>
+    console.log(`::notice title=Scan not used::${reason} The next scheduled run continues from the issue.`);
+  // A merge during the scan does not change what the streams sent. A rerun can miss stations added since.
+  const moved = latest.sha !== sha;
+  if (moved && attempt !== "1") return skip("A newer commit is on main.");
   if (retry) {
-    if (!history.proposalsPending || history.observedAt !== now) return;
-  } else if (history.observedAt !== undefined && now <= history.observedAt) return;
+    if (!history.proposalsPending || history.observedAt !== now) return skip("This run was already saved.");
+  } else if (history.observedAt !== undefined && now <= history.observedAt)
+    return skip("A newer scan was already saved.");
   const streams = entries.map((e) => e.stream);
   const next: History | null = retry ? history : advance(history, run, now, streams, results);
   const pausedSince = history.pausedSince ?? now;
-  const state: History = next ?? { ...history, pausedSince };
+  const state: History = next ?? { ...history, observedAt: now, pausedSince };
   const formats = formatReport(streams, results);
   if (env.GITHUB_STEP_SUMMARY)
     appendFileSync(env.GITHUB_STEP_SUMMARY, `${formats.markdown}\n\n${signalReport(results)}\n`);
@@ -203,8 +209,13 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   };
   const requested = env.ARCHIVE_PROPOSALS === "true" || env.FORMAT_PROPOSALS === "true";
   // Checkpoint before any App requests. A retry can finish proposals without recounting this scan.
-  if (next) next.proposalsPending = requested || undefined;
+  if (next) next.proposalsPending = (requested && !moved) || undefined;
   await save();
+  // This checkout is out of date by now, so a later run mentions the owner and handles PRs.
+  if (moved)
+    return console.log(
+      "::notice title=Mentions and PRs wait::main changed during this scan. The tracking issue has the result, and the next run without a merge continues from it.",
+    );
   await notify().catch((error) => console.log(`::warning title=Review issue not updated::${error}`));
   if (!next || !requested) return;
   if (!app) throw new Error("Scan saved but proposal authentication failed");

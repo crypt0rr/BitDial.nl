@@ -133,15 +133,21 @@ export function advance(history: History, run: string, now: number, streams: Str
     const checks = `${old}${outcome === "deferred" ? "" : outcome === "ok" ? "." : "x"}`.slice(-28);
     return checks.includes("x") ? [{ id, url, checks }] : [];
   });
+  const pausedSince = widespread || inaudible ? history.pausedSince : undefined;
+  const changes = trackChanges(history.changes ?? [], now, streams, results, until);
+  // Forget what is over, so that it is mentioned again when it comes back.
+  const announced = history.announced?.filter((id) =>
+    id === "Monitoring" ? pausedSince !== undefined : [...failures, ...changes].some((f) => f.id === id),
+  );
   return {
     lastRun: run,
     audioStarted:
       history.audioStarted ?? (results.some((r) => r.audio || audioFailure(r.outcome)) ? now : undefined),
     observedAt: now,
-    pausedSince: widespread || inaudible ? history.pausedSince : undefined,
-    announced: history.announced,
+    pausedSince,
+    announced: announced?.length ? announced : undefined,
     failures,
-    changes: trackChanges(history.changes ?? [], now, streams, results, until),
+    changes,
     recent,
   };
 }

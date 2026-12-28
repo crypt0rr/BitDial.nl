@@ -351,6 +351,65 @@ test("the report names a waiting period, a known restriction and an archived str
   if (restricted.restriction) assert(h.issue.body.includes(`- **Restricted** · ${restricted.id} · denied`));
 });
 
+test("a run that saves nothing explains why", async (t) => {
+  const h = setup(t);
+  const log = t.mock.method(console, "log", () => {});
+  await h.publish();
+  await h.publish();
+  h.env.GITHUB_RUN_ID = "5";
+  await h.publish(undefined, start);
+  // Rerun a workflow whose release has been replaced since.
+  h.env.GITHUB_SHA = "older";
+  h.env.GITHUB_RUN_ATTEMPT = "2";
+  await h.publish();
+  assert.deepEqual(
+    log.mock.calls.map((c) => String(c.arguments[0]).match(/::notice title=Scan not used::([^.]+)/)?.[1]),
+    ["This run was already saved", "A newer scan was already saved", "A newer commit is on main"],
+  );
+});
+
+test("a stream that recovers during a merge is mentioned again when it fails later", async (t) => {
+  const h = setup(t);
+  await h.publish();
+  assert.equal(h.alerts.length, 1);
+  h.env.GITHUB_SHA = "older";
+  for (let run = 5; run <= 10; run++) {
+    h.env.GITHUB_RUN_ID = String(run);
+    if (run === 10) h.env.GITHUB_SHA = "base";
+    await h.publish(readings(run === 5 ? [] : [a.id]));
+  }
+  assert.equal(h.comments.length, 1);
+});
+
+test("a rerun cannot undo a pause that a later scan reported", async (t) => {
+  const h = setup(t);
+  h.fail.set("PATCH issues/5", 1);
+  await assert.rejects(h.publish(), /503/);
+  h.env.GITHUB_RUN_ID = "5";
+  await h.publish([]);
+  const paused = h.issue.body;
+  assert.match(paused, /Monitoring paused/);
+  h.env.GITHUB_RUN_ID = "4";
+  h.env.GITHUB_RUN_ATTEMPT = "2";
+  await h.publish();
+  assert.equal(h.issue.body, paused);
+});
+
+test("a merge during a scan keeps its counts and leaves mentions and PRs to the next run", async (t) => {
+  const h = setup(t);
+  h.env.GITHUB_SHA = "older";
+  await h.publish();
+  assert.equal(h.state().failures[0].missing, 5);
+  assert.equal(h.state().proposalsPending, undefined);
+  assert.deepEqual(h.calls, ["GET issues", "GET commits/main", "PATCH issues/5"]);
+  h.env.GITHUB_SHA = "base";
+  h.env.GITHUB_RUN_ID = "5";
+  await h.publish();
+  assert.equal(h.state().failures[0].missing, 6);
+  assert.equal(h.alerts.length, 1);
+  assert.equal(h.pulls.length, 1);
+});
+
 test("a failed proposal lookup can retry from the saved issue", async (t) => {
   const h = setup(t);
   h.fail.add("GET pulls");
