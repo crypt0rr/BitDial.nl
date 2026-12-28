@@ -3,11 +3,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { presets } from "../src/lib/catalog.ts";
 
 const site = "https://bitdial.nl";
-const attempts = 3;
+const delays = [2000, 4000, 8000, 16000, 30000, 30000];
+const attempts = delays.length + 1;
 
 export async function verifyAsset(
   path: string,
-  matches: (bytes: Buffer) => boolean,
+  expected: Buffer | ((bytes: Buffer) => boolean),
   request: typeof fetch = fetch,
   wait: (ms: number) => Promise<void> = delay,
 ) {
@@ -20,15 +21,33 @@ export async function verifyAsset(
         throw new Error(`HTTP ${response.status}`);
       }
       const bytes = Buffer.from(await response.arrayBuffer());
-      if (!matches(bytes)) throw new Error("Published content differs from the expected build");
+      const matches = typeof expected === "function" ? expected(bytes) : expected.equals(bytes);
+      if (!matches) {
+        const reason =
+          typeof expected === "function"
+            ? "Missing sitemap declaration"
+            : `Expected ${expected.length} bytes, received ${bytes.length}, first difference at byte ${firstDifference(expected, bytes)}`;
+        const details = ["cf-ray", "cf-cache-status", "etag"]
+          .map((name) => `${name}=${response.headers.get(name) ?? "unknown"}`)
+          .join(" ");
+        throw new Error(`${reason} (${details})`);
+      }
       return;
     } catch (error) {
       if (attempt === attempts)
         throw new Error(`Could not verify ${path} after ${attempts} attempts`, { cause: error });
-      console.warn(error instanceof Error ? error.message : "Transfer failed");
-      await wait(2000 * attempt);
+      console.warn(
+        `${path} attempt ${attempt} — ${error instanceof Error ? error.message : "Transfer failed"}`,
+      );
+      await wait(delays[attempt - 1]);
     }
   }
+}
+
+function firstDifference(expected: Buffer, received: Buffer) {
+  const end = Math.min(expected.length, received.length);
+  for (let i = 0; i < end; i++) if (expected[i] !== received[i]) return i + 1;
+  return end + 1;
 }
 
 export function hasSitemap(bytes: Buffer) {
@@ -36,9 +55,12 @@ export function hasSitemap(bytes: Buffer) {
 }
 
 if (import.meta.main) {
-  for (const path of ["index.html", "sitemap.xml", ...presets.map((p) => `playlists/${p.file}.m3u`)]) {
-    const expected = readFileSync(`dist/${path}`);
-    await verifyAsset(path === "index.html" ? "/" : `/${path}`, (bytes) => expected.equals(bytes));
-  }
-  await verifyAsset("/robots.txt", hasSitemap);
+  // Check in parallel so multiple stale assets share the same rollout window.
+  const paths = ["index.html", "sitemap.xml", ...presets.map((p) => `playlists/${p.file}.m3u`)];
+  await Promise.all([
+    ...paths.map((path) =>
+      verifyAsset(path === "index.html" ? "/" : `/${path}`, readFileSync(`dist/${path}`)),
+    ),
+    verifyAsset("/robots.txt", hasSitemap),
+  ]);
 }

@@ -8,18 +8,18 @@ test("retry the fetch and byte comparison when a successful response is stale", 
   let calls = 0;
   await verifyAsset(
     "/",
-    (body) => body.equals(expected),
+    expected,
     async (url, init) => {
       assert.equal(String(url), "https://bitdial.nl/");
       assert(init?.signal);
-      return new Response(++calls === 1 ? Buffer.from([0, 254, 1]) : expected);
+      return new Response(++calls <= 4 ? Buffer.from([0, 254, 1]) : expected);
     },
     async (ms) => {
       waits.push(ms);
     },
   );
-  assert.equal(calls, 2);
-  assert.deepEqual(waits, [2000]);
+  assert.equal(calls, 5);
+  assert.deepEqual(waits, [2000, 4000, 8000, 16000]);
 });
 
 test("accept additional managed robots directives only with the exact sitemap line", () => {
@@ -36,7 +36,7 @@ for (const mode of ["wrong bytes", "missing sitemap", "transfer error", "HTTP er
     await assert.rejects(
       verifyAsset(
         robots ? "/robots.txt" : "/sitemap.xml",
-        robots ? hasSitemap : (bytes) => bytes.equals(Buffer.from("expected")),
+        robots ? hasSitemap : Buffer.from("expected"),
         async () => {
           attempts++;
           if (mode === "transfer error") throw new Error("network unavailable");
@@ -48,9 +48,26 @@ for (const mode of ["wrong bytes", "missing sitemap", "transfer error", "HTTP er
           waits.push(ms);
         },
       ),
-      /after 3 attempts/,
+      /after 7 attempts/,
     );
-    assert.equal(attempts, 3);
-    assert.deepEqual(waits, [2000, 4000]);
+    assert.equal(attempts, 7);
+    assert.deepEqual(waits, [2000, 4000, 8000, 16000, 30000, 30000]);
   });
 }
+
+test("mismatch diagnostics identify the edge and byte offset without printing page contents", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  let calls = 0;
+  await verifyAsset(
+    "/",
+    Buffer.from("abc"),
+    async () =>
+      new Response(++calls === 1 ? "abx" : "abc", {
+        headers: { "cf-ray": "test-AMS", "cf-cache-status": "HIT", etag: "test-tag" },
+      }),
+    async () => {},
+  );
+  const message = String(warn.mock.calls[0].arguments[0]);
+  assert.match(message, /attempt 1.*byte 3.*test-AMS.*HIT.*test-tag/);
+  assert.doesNotMatch(message, /abx/);
+});
