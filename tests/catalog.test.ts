@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readCatalog } from "../scripts/catalog.ts";
 import { playlist, presets, publicURL, published, stationSchema } from "../src/lib/catalog.ts";
+import { countryFlag } from "../src/lib/flag.ts";
 
 const [{ station, stream }] = readCatalog();
 test("only public addresses and clean metadata", () => {
@@ -93,4 +94,12 @@ test("publication links reject credential parameters without disclosing their va
       streams: [{ ...stream, url, bitrate: { mode: "typical", kbps: 900, source: url } }],
     });
   }
+});
+
+test("country validation is independent of SVG availability", () => {
+  for (const country of ["GB", "NL", null]) stationSchema.parse({ ...station, country });
+  for (const country of ["UK", "ZZ", "nl"]) assert(!stationSchema.safeParse({ ...station, country }).success);
+  assert.match(countryFlag("GB") ?? "", /<svg/);
+  assert.equal(countryFlag("GB", "tests/fixtures"), null);
+  assert.equal(countryFlag(null), null);
 });

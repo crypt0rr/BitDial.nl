@@ -161,7 +161,12 @@ export async function suggest(
   if (!metadata.success) {
     const field = metadata.error.issues[0].path[0];
     if (field === "country")
-      return { message: "Use a two-letter country code such as NL or leave Country blank." };
+      return {
+        message:
+          country?.toUpperCase() === "UK"
+            ? "Use GB for the United Kingdom in Country."
+            : "Use an ISO two-letter country code such as NL or leave Country blank.",
+      };
     if (field === "website")
       return {
         message:

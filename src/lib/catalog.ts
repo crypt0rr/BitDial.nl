@@ -1,3 +1,4 @@
+import regions from "flag-icons/country.json" with { type: "json" };
 import ipaddr from "ipaddr.js";
 import { z } from "zod";
 
@@ -77,6 +78,7 @@ export const streamSchema = z
 const tags = z
   .array(text.refine((value) => !value.includes("|")))
   .refine((list) => new Set(list).size === list.length, "Duplicate tag");
+const countries = new Set(regions.filter((region) => region.iso).map((region) => region.code.toUpperCase()));
 export const stationSchema = z.strictObject({
   name: text,
   network: text.optional(),
@@ -84,7 +86,7 @@ export const stationSchema = z.strictObject({
   languages: tags,
   country: z
     .string()
-    .regex(/^[A-Z]{2}$/)
+    .refine((code) => countries.has(code), "Expected an ISO two-letter country code such as GB or NL")
     .nullable(),
   website: link.nullable(),
   streams: z.array(streamSchema).min(1),
