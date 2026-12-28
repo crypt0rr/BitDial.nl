@@ -501,3 +501,16 @@ test("Unmute returns to the last audible volume, also on the next page", async (
   await page.locator("#mute").click();
   await expect.poll(level).toBeCloseTo(0.3);
 });
+
+test("a page restored by Back follows the theme and volume chosen on the next page", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("theme", "dark");
+    sessionStorage.setItem("player", JSON.stringify({ volume: "0.3", muted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.locator("#theme")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#volume")).toHaveValue("0.3");
+  await expect(page.locator("#mute")).toHaveAttribute("aria-pressed", "true");
+});

@@ -8,11 +8,20 @@ function applyTheme(dark: boolean) {
   document.documentElement.classList.toggle("dark", dark);
   theme.setAttribute("aria-pressed", String(dark));
 }
-try {
-  applyTheme(localStorage.getItem("theme") === "dark");
-} catch {
-  /* Storage is optional. */
+function readTheme() {
+  try {
+    applyTheme(localStorage.getItem("theme") === "dark");
+  } catch {
+    /* Storage is optional. */
+  }
 }
+readTheme();
+// Back and Forward can restore a page as it was before the theme or the volume changed elsewhere.
+window.addEventListener("pageshow", (event) => {
+  if (!event.persisted) return;
+  readTheme();
+  readPlayer();
+});
 theme.onclick = () => {
   const dark = !document.documentElement.classList.contains("dark");
   applyTheme(dark);
@@ -97,8 +106,8 @@ resume.onclick = () => {
   current?.click();
   stopButton.focus();
 };
-window.addEventListener("pagehide", () => {
-  // Firefox aborts the stream before this event, so the audio may already be gone.
+function savePlayer() {
+  // Firefox aborts the stream before pagehide, so the audio may already be gone.
   const id = current?.closest("article")?.dataset.id;
   const muted = mute.getAttribute("aria-pressed") === "true";
   try {
@@ -106,6 +115,9 @@ window.addEventListener("pagehide", () => {
   } catch {
     /* Resuming is optional. */
   }
+}
+window.addEventListener("pagehide", () => {
+  savePlayer();
   // Back can restore this page. Leave the focus on the link that the listener followed.
   hidePlayer();
 });
@@ -123,11 +135,14 @@ let audible = "1";
 mute.onclick = () => {
   if (volume.valueAsNumber === 0) volume.value = audible;
   setVolume(!active?.audio.muted);
+  savePlayer();
 };
 volume.oninput = () => setVolume(volume.valueAsNumber === 0);
 volume.onchange = () => {
   // Stepping down to zero with the arrow keys must not leave Unmute at one percent.
   if (volume.valueAsNumber >= 0.1) audible = volume.value;
+  // A page that Back restores is shown before this page gets its pagehide event.
+  savePlayer();
 };
 
 for (const el of document.querySelectorAll("article")) {
@@ -215,18 +230,21 @@ for (const el of document.querySelectorAll("article")) {
   button.disabled = false;
 }
 
-try {
-  const saved = JSON.parse(sessionStorage.getItem("player") ?? "null");
-  if (saved) {
+function readPlayer(): string | undefined {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("player") ?? "null");
+    if (!saved) return;
     volume.value = saved.volume;
     audible = saved.audible ?? audible;
     setVolume(saved.muted);
-    const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-    if (saved.id && navigation?.type === "reload")
-      document.querySelector<HTMLElement>(`[data-id="${CSS.escape(saved.id)}"] .listen`)?.click();
+    return saved.id;
+  } catch {
+    /* Start with a closed player. */
   }
-} catch {
-  /* Start with a closed player. */
 }
+const id = readPlayer();
+const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+if (id && navigation?.type === "reload")
+  document.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] .listen`)?.click();
 
 get("#help").onclick = () => get<HTMLDialogElement>("dialog").showModal();
