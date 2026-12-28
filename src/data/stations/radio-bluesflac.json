@@ -3,7 +3,7 @@
   "country": "CA",
   "genres": ["Blues"],
   "languages": [],
-  "website": null,
+  "website": "https://bluesflac.com/",
   "streams": [
     {
       "id": "radio-bluesflac-flac",
@@ -18,7 +18,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-26"
+        "verified": "2026-12-28"
       },
       "status": "published",
       "container": "Ogg"
