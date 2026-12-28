@@ -40,7 +40,7 @@ Under **Rules → Overview → Create rule → Redirect Rule**, use [Cloudflare'
 
 ## Search discovery
 
-The build generates [the sitemap](https://bitdial.nl/sitemap.xml) from the published catalog. Each station has one page for all its published variants. Archived-only stations disappear from navigation and the sitemap. Filtered results use the homepage canonical URL. Playlist downloads remain accessible with an `X-Robots-Tag` of `noindex`.
+The build generates [the sitemap](https://bitdial.nl/sitemap.xml) from the published catalog. Each station has one page for all its published variants. Archived-only stations disappear from navigation and the sitemap, and their old addresses show the 404 page. Filtered results use the homepage canonical URL. Playlist downloads remain accessible with an `X-Robots-Tag` of `noindex`.
 
 After deployment, check [robots.txt](https://bitdial.nl/robots.txt) for the sitemap link. [Cloudflare may prepend managed directives](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/). Check that search crawlers can access the homepage, station pages and bundled assets.
 

@@ -157,3 +157,12 @@ test("search still filters when the browser refuses another address change", asy
   await expect(page.locator("#count")).toHaveText("0 streams");
   await expect(page.locator("article:visible")).toHaveCount(0);
 });
+
+test("unknown and withdrawn addresses lead back to the directory", async ({ page }) => {
+  const response = await page.goto("/stations/withdrawn-station/");
+  expect(response?.status()).toBe(404);
+  await expect(page.locator("meta[name=robots]")).toHaveAttribute("content", "noindex");
+  await expect(page.locator("link[rel=canonical]")).toHaveCount(0);
+  await page.getByRole("link", { name: "All radio stations" }).click();
+  await expect(page.getByRole("searchbox")).toBeVisible();
+});

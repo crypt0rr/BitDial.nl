@@ -1,0 +1,17 @@
+---
+import { ArrowLeft } from "@lucide/astro";
+import Layout from "../components/Layout.astro";
+---
+
+<Layout title="Page not found | BitDial.nl" description="This page is not available on BitDial.nl.">
+  <main class="wrap station-page" id="directory">
+    <a class="back" href="/">
+      <ArrowLeft size={16} /> All radio stations
+    </a>
+    <div class="hero">
+      <img class="signal" src="/signal.svg" alt="" />
+      <h1>Page not found</h1>
+      <p>The station may have been withdrawn, or the address may be incomplete.</p>
+    </div>
+  </main>
+</Layout>

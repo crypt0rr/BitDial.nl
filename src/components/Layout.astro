@@ -6,7 +6,8 @@ import "../styles/main.css";
 interface Props {
   title: string;
   description: string;
-  entity: Record<string, unknown>;
+  // Pages without an entity, such as the 404 page, stay out of search results.
+  entity?: Record<string, unknown>;
 }
 const { title, description, entity } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
@@ -39,17 +40,23 @@ const graph = {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="BitDial.nl" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
-    <script
-      type="application/ld+json"
-      is:inline
-      set:html={JSON.stringify(graph).replaceAll("<", "\\u003c")}
-    />
+    {entity ? (
+      <>
+        <link rel="canonical" href={canonical} />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="BitDial.nl" />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={canonical} />
+        <script
+          type="application/ld+json"
+          is:inline
+          set:html={JSON.stringify(graph).replaceAll("<", "\\u003c")}
+        />
+      </>
+    ) : (
+      <meta name="robots" content="noindex" />
+    )}
     <link rel="icon" href="/mark.svg" />
     <noscript>
       <link rel="stylesheet" href="/noscript.css" />
