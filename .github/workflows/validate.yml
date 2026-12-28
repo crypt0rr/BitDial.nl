@@ -61,8 +61,4 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Verify published assets
-        run: |
-          for path in index.html sitemap.xml playlists/{Lossless-Radio,24-bit-Radio,24-bit-96-192-kHz}.m3u; do
-            curl -fsSL --retry 4 --max-time 30 "https://bitdial.nl/${path/index.html/}" | cmp - "dist/$path"
-          done
-          curl -fsSL --retry 4 --max-time 30 https://bitdial.nl/robots.txt | grep -Fx 'Sitemap: https://bitdial.nl/sitemap.xml'
+        run: node scripts/verify-deployment.ts
