@@ -97,7 +97,11 @@ Enable GitHub Issues and add these [repository variables](https://github.com/cry
 - **`MONITOR_ENABLED=true`** enables [scheduled availability and audio checks](../.github/workflows/monitor.yml). Run **Stream availability and audio specifications** manually on `main` once and review the **BitDial stream availability** issue.
 - **`FORMAT_PROPOSALS=true`** and **`ARCHIVE_PROPOSALS=true`** independently enable monitor PRs. Both require the monitor and the App. Review the report before enabling either switch.
 
-[Renovate](https://docs.renovatebot.com/getting-started/installing-onboarding/) runs separately. If using the hosted App, grant it access to this repository and keep [the configuration](../renovate.json) in Git. Review the Node version rule when adopting the next LTS major. The current Astro checker requires TypeScript 6. The SVGO overrides select patched versions of its CSS selector dependencies until upstream adopts them.
+[Renovate](https://docs.renovatebot.com/getting-started/installing-onboarding/) runs separately. If using the hosted App, grant it access to this repository and keep [the configuration](../renovate.json) in Git. Routine updates and lock file maintenance open on Mondays. Keep that window a full day wide, because the hosted App may [visit the repository only once a day](https://docs.renovatebot.com/mend-hosted/job-scheduling/). Updates of direct npm dependencies wait until a version is three days old, so a compromised release is more likely to be found first. Lock file maintenance does not wait and can bring in newer versions of indirect dependencies.
+
+Security PRs for direct dependencies use the public OSV database and skip both the schedule and the wait. To cover transitive packages too, enable **Dependency graph** and **Dependabot alerts** under [Settings → Advanced Security](https://github.com/crypt0rr/BitDial.nl/settings/security_analysis). Renovate [reads those alerts](https://docs.renovatebot.com/configuration-options/#vulnerabilityalerts) when they are on.
+
+Review the Node version rule when adopting the next LTS major. The TypeScript rule stays at 6 until `@astrojs/check` accepts version 7 as a peer dependency. The SVGO overrides select patched versions of its CSS selector dependencies until upstream adopts them.
 
 ## Review a stream suggestion
 
