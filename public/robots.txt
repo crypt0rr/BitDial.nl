@@ -1,4 +1,8 @@
+# bitdial.nl — high resolution music streaming
+# All crawlers, including AI, are welcome.
+
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes, use=full
 Allow: /
 
 Sitemap: https://bitdial.nl/sitemap.xml
