@@ -1,0 +1,27 @@
+{
+  "name": "Salland1 Radio",
+  "genres": ["Pop"],
+  "languages": ["Dutch"],
+  "country": "NL",
+  "website": "https://www.salland1.nl",
+  "streams": [
+    {
+      "id": "salland1-radio-flac",
+      "url": "https://radio.salland1.nl/salland1-flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
