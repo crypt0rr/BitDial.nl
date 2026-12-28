@@ -31,7 +31,9 @@ const link = z
     (value) =>
       publicURL(value) &&
       ![...new URL(value).searchParams.keys()].some((key) =>
-        /token|password|signature|secret|auth|^key$|api[-_]?key/i.test(key),
+        /token|passw|pwd|secret|signature|credential|session|jwt|auth(?!ors?$)|(api|access)[-_]?key|^(key|pass|sig)$/i.test(
+          key,
+        ),
       ),
     "Expected a public HTTP(S) URL without credentials or private query parameters",
   );
