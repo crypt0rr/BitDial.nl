@@ -425,3 +425,49 @@ test("a stream that drops after playing offers to reconnect", async ({ page, bas
   await expect(state).toContainText("Live");
   await expect(listen).toHaveAccessibleName(/^Stop /);
 });
+
+test("closing the player keeps keyboard focus in the directory", async ({ page, baseURL }) => {
+  let online = true;
+  await page.route("**/*", (route) => {
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+    return online
+      ? route.fulfill({ path: "tests/fixtures/silence.flac", contentType: "audio/flac" })
+      : route.abort();
+  });
+  await page.goto("/");
+  const listen = page.locator(".listen").first();
+  const state = page.locator("#playing-state");
+  const dismiss = page.locator("#dismiss");
+  await listen.press("Enter");
+  await expect(state).toContainText("Live");
+  // The stream ends while a player control has the focus.
+  await page.locator("#mute").focus();
+  await page.locator("#player audio").evaluate((el: HTMLAudioElement) => {
+    el.playbackRate = 16;
+  });
+  await expect(page.getByRole("button", { name: "Resume" })).toBeFocused();
+  await dismiss.press("Enter");
+  await expect(listen).toBeFocused();
+  // The row of the playing station is filtered out before Stop.
+  await listen.press("Enter");
+  await expect(state).toContainText("Live");
+  await page.getByRole("searchbox").fill("no station matches this");
+  await page.locator("#stop").press("Enter");
+  await expect(page.locator("#player")).toBeHidden();
+  await expect(page.locator("#filters")).toBeFocused();
+  // Leaving the page keeps the focus on the link, for when Back restores the page.
+  await page.getByRole("searchbox").fill("");
+  await listen.press("Enter");
+  await expect(state).toContainText("Live");
+  const link = page.locator(".station-link").first();
+  await link.focus();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+  await expect(page.locator("#player")).toBeHidden();
+  await expect(link).toBeFocused();
+  // The stream never starts.
+  online = false;
+  await listen.press("Enter");
+  await expect(state).toContainText("Copy URL");
+  await dismiss.press("Enter");
+  await expect(listen).toBeFocused();
+});

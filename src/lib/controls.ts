@@ -80,12 +80,17 @@ function disconnect() {
   audio.remove();
 }
 
-function closePlayer() {
-  const button = current;
+function hidePlayer() {
   disconnect();
   current = undefined;
   player.hidden = true;
-  if (button?.offsetParent) button.focus({ preventScroll: true });
+}
+function closePlayer() {
+  const button = current;
+  hidePlayer();
+  // Filters can hide the station that is playing. Keep the focus in the directory either way.
+  const target = button?.offsetParent ? button : document.querySelector<HTMLElement>("#filters");
+  target?.focus({ preventScroll: true });
 }
 stopButton.onclick = dismiss.onclick = closePlayer;
 resume.onclick = () => {
@@ -101,7 +106,8 @@ window.addEventListener("pagehide", () => {
   } catch {
     /* Resuming is optional. */
   }
-  closePlayer();
+  // Back can restore this page. Leave the focus on the link that the listener followed.
+  hidePlayer();
 });
 
 function setVolume(muted: boolean) {
@@ -141,9 +147,13 @@ for (const el of document.querySelectorAll("article")) {
     const fail = () => {
       if (active?.audio !== audio) return;
       const started = audio.currentTime > 0;
+      const focused = player.contains(document.activeElement);
       disconnect();
-      state.textContent = started ? "The stream stopped." : "Can’t play here. Try Copy URL in your own player.";
+      state.textContent = started
+        ? "The stream stopped."
+        : "Can’t play here. Try Copy URL in your own player.";
       showControls(started ? "resumable" : "failed");
+      if (focused) (started ? resume : dismiss).focus();
     };
     let waitingAt = 0;
     function waitForAudio() {
