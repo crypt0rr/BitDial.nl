@@ -1,0 +1,27 @@
+{
+  "name": "Radio Energy Is On",
+  "country": "IT",
+  "genres": ["Pop", "Top 40", "Oldies"],
+  "languages": [],
+  "website": "https://radioenergy.to/",
+  "streams": [
+    {
+      "id": "radio-energy-is-on-flac",
+      "url": "https://stream.radioenergy.to/stream",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

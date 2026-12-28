@@ -1,0 +1,29 @@
+{
+  "name": "Radio Club 80 Señal Latinos",
+  "country": "CL",
+  "genres": ["Latin Pop", "Pop"],
+  "languages": ["Spanish"],
+  "website": "https://www.radioclub80.cl/",
+  "network": "Radio Club 80",
+  "streams": [
+    {
+      "id": "radio-club-80-senal-latinos-flac",
+      "url": "https://stream.radioclub80.cl:8012/espanol80.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "sampleRate": 192000,
+      "bitDepth": 24,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published",
+      "redirectsToHttp": true
+    }
+  ]
+}

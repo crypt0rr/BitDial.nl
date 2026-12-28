@@ -1,0 +1,27 @@
+{
+  "name": "BDPST Rock Radio",
+  "country": "HU",
+  "genres": ["Rock"],
+  "languages": [],
+  "website": "https://bdpstrock.hu/",
+  "streams": [
+    {
+      "id": "bdpst-rock-flac",
+      "url": "https://s2.audiostream.hu/bdpstrock_FLAC",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "sampleRate": 44100,
+      "bitDepth": 16,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

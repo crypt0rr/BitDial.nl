@@ -1,0 +1,27 @@
+{
+  "name": "Free Music Radio",
+  "country": "NL",
+  "genres": ["Pop", "Top 40"],
+  "languages": [],
+  "website": "https://freemusicradio.nl/",
+  "streams": [
+    {
+      "id": "free-music-radio-flac",
+      "url": "http://stream.freemusicradio.nl:8100/stream.oga",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
