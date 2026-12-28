@@ -65,13 +65,21 @@ function tags(spellings: Map<string, string>, value = "") {
 
 const metadataSchema = stationSchema.omit({ name: true, streams: true });
 
+// Unicode normalization leaves these letters whole.
+const latin = new Map(
+  Object.entries({ ß: "ss", æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i" }),
+);
+
+// Filenames and stream IDs are permanent, so return nothing instead of dropping other letters.
+// Only a bracketed name in another script is left out: "Example (Пример)" becomes example.
 function slug(name: string) {
-  return name
+  const text = name
     .normalize("NFKD")
     .toLowerCase()
-    .replace(/\p{M}/gu, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replace(/[\p{M}\p{Lm}\p{Cf}]/gu, "")
+    .replace(/\p{L}/gu, (letter) => latin.get(letter) ?? letter)
+    .replace(/\([^()]*\)/g, (part) => (/\p{L}/u.test(part) && !/[a-z]/.test(part) ? "" : part));
+  return /[^a-z\P{L}]/u.test(text) ? "" : text.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
 // Keep catalog names literal in GitHub comments, even when they contain Markdown.

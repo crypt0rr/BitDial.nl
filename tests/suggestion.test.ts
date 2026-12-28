@@ -373,6 +373,31 @@ test("sensitive query parameters get field-specific feedback before probing", as
   }
 });
 
+test("permanent filenames keep every letter or need a manual choice", async () => {
+  const check = async () => ({ outcome: "ok" as const, audio, format });
+  for (const [name, file] of [
+    ["Radio Złote Przeboje", "radio-zlote-przeboje"],
+    ["Østfold & Møre", "ostfold-more"],
+    ["Weißblau", "weissblau"],
+    ["Işık FM", "isik-fm"],
+    ["1Slavic (Первое Славянское)", "1slavic"],
+    ["Radio X (90)", "radio-x-90"],
+  ]) {
+    const { path, station } = await suggest(form(name), files, check);
+    assert.equal(path, `src/data/stations/${file}.json`);
+    assert.equal(station?.streams[0].id, `${file}-flac`);
+    assert.equal(station?.name, name);
+  }
+  for (const name of ["東京 Jazz", "Радио 90", "Радио (Radio)", "Radio P\u0430radise"]) {
+    const { path, message } = await suggest(form(name), files, async () => assert.fail("unexpected request"));
+    assert.equal(path, undefined);
+    assert.match(message, /manually chosen file name/);
+  }
+  // Invisible characters cannot disguise a listed name.
+  const twin = await suggest(form("Orig\u200binal"), files, async () => assert.fail("unexpected request"));
+  assert.match(twin.message, /Naming conflict/);
+});
+
 test("country feedback precedes probing and allows blank or lowercase codes", async () => {
   for (const country of ["UK", "ZZ"]) {
     const result = await suggest(form("New", url, undefined, { Country: country }), files, async () =>
