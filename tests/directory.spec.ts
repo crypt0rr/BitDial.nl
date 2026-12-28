@@ -246,7 +246,7 @@ test("a refresh resumes the station, volume and mute until playback is stopped",
 
   // Firefox aborts the stream and reports an error before it unloads the page.
   await audio.dispatchEvent("error");
-  await expect(state).toContainText("Copy URL");
+  await expect(state).toHaveText("The stream stopped.");
   await page.reload();
   await expect(state).toContainText("Live");
   expect(new Set(requests)).toEqual(new Set([url]));
@@ -403,4 +403,25 @@ test("search and sort wait for the URL state and handlers before accepting input
   await page.goForward();
   await expect(sort).toHaveValue("za");
   await expect(search).toHaveValue("Retro");
+});
+
+test("a stream that drops after playing offers to reconnect", async ({ page, baseURL }) => {
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === baseURL
+      ? route.continue()
+      : route.fulfill({ path: "tests/fixtures/silence.flac", contentType: "audio/flac" }),
+  );
+  await page.goto("/");
+  const listen = page.locator(".listen").first();
+  await listen.click();
+  const state = page.locator("#playing-state");
+  await expect(state).toContainText("Live");
+  // Run through the 20-second fixture until the response ends.
+  await page.locator("#player audio").evaluate((el: HTMLAudioElement) => {
+    el.playbackRate = 16;
+  });
+  await expect(state).toHaveText("The stream stopped.");
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(state).toContainText("Live");
+  await expect(listen).toHaveAccessibleName(/^Stop /);
 });

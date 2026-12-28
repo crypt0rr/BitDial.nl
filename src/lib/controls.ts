@@ -60,9 +60,9 @@ let active: { audio: HTMLAudioElement; button: HTMLButtonElement; name: string }
 // The station shown in the player, including one that is blocked or has failed.
 let current: HTMLButtonElement | undefined;
 
-function showControls(mode: "playing" | "blocked" | "failed") {
+function showControls(mode: "playing" | "resumable" | "failed") {
   stopButton.hidden = mute.hidden = volume.hidden = mode !== "playing";
-  resume.hidden = mode !== "blocked";
+  resume.hidden = mode !== "resumable";
   dismiss.hidden = mode === "playing";
 }
 
@@ -140,9 +140,10 @@ for (const el of document.querySelectorAll("article")) {
     // A previous stream can reject play() after the listener switches stations.
     const fail = () => {
       if (active?.audio !== audio) return;
+      const started = audio.currentTime > 0;
       disconnect();
-      state.textContent = "Can’t play here. Try Copy URL in your own player.";
-      showControls("failed");
+      state.textContent = started ? "The stream stopped." : "Can’t play here. Try Copy URL in your own player.";
+      showControls(started ? "resumable" : "failed");
     };
     let waitingAt = 0;
     function waitForAudio() {
@@ -190,7 +191,7 @@ for (const el of document.querySelectorAll("article")) {
       // Browsers can refuse sound after a refresh until the listener interacts with the page.
       disconnect();
       state.textContent = "Your browser blocked autoplay.";
-      showControls("blocked");
+      showControls("resumable");
     });
   };
   button.disabled = false;
