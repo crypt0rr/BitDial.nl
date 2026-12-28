@@ -42,6 +42,7 @@ test("Workers serves the directory with restrictive browser policies", async ({ 
   const asset = await request.get(script);
   expect(asset.headers()["cross-origin-resource-policy"]).toBe("same-origin");
   await page.locator("#help").click();
+  await expect(page.getByRole("dialog", { name: "How to listen" })).toBeVisible();
   await page.locator("dialog button").click();
   await expect(page.locator("dialog")).toBeHidden();
   expect(violations).toEqual([]);

@@ -117,14 +117,14 @@ const graph = {
       </button>
     </section>
     <div id="toast" role="status"></div>
-    <dialog>
+    <dialog aria-labelledby="help-title">
       <form method="dialog">
         <button aria-label="Close">
           <X size={21} />
         </button>
       </form>
       <Headphones size={28} />
-      <h2>How to listen</h2>
+      <h2 id="help-title">How to listen</h2>
       <p>
         Choose <b>Play</b> on a station’s artwork to connect directly to the broadcaster. You can keep
         browsing while you listen. Choose <b>Stop</b> to disconnect.
