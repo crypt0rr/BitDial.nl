@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readCatalog } from "../scripts/catalog.ts";
 import { playlist, presets, publicURL, published, stationSchema } from "../src/lib/catalog.ts";
+import { countryFlag } from "../src/lib/flag.ts";
 
 const [{ station, stream }] = readCatalog();
 test("only public addresses and clean metadata", () => {
@@ -68,4 +69,37 @@ test("import distribution and exact preset boundaries", () => {
     ]),
     /^#EXTM3U\r\n#EXTINF:-1,München \(Germany only\)/,
   );
+});
+
+test("publication links reject credential parameters without disclosing their values", () => {
+  for (const key of ["ToKeN", "X-Amz-Signature", "api_Key", "access%5Ftoken", "password", "auth"]) {
+    const url = `https://radio.example.org/live?station=2&${key}=synthetic-value`;
+    assert(publicURL(url), "temporary redirect URLs remain eligible for destination checks");
+    const result = stationSchema.safeParse({
+      ...station,
+      website: url,
+      streams: [{ ...stream, url, bitrate: { mode: "typical", kbps: 900, source: url } }],
+    });
+    assert(!result.success);
+    assert.deepEqual(
+      result.error.issues.map((i) => i.path.join(".")),
+      ["website", "streams.0.url", "streams.0.bitrate.source"],
+    );
+    assert.doesNotMatch(result.error.message, /synthetic-value/);
+  }
+  for (const url of ["https://radio.example.org/live", "https://radio.example.org/?station=2&format=flac"]) {
+    stationSchema.parse({
+      ...station,
+      website: url,
+      streams: [{ ...stream, url, bitrate: { mode: "typical", kbps: 900, source: url } }],
+    });
+  }
+});
+
+test("country validation is independent of SVG availability", () => {
+  for (const country of ["GB", "NL", null]) stationSchema.parse({ ...station, country });
+  for (const country of ["UK", "ZZ", "nl"]) assert(!stationSchema.safeParse({ ...station, country }).success);
+  assert.match(countryFlag("GB") ?? "", /<svg/);
+  assert.equal(countryFlag("GB", "tests/fixtures"), null);
+  assert.equal(countryFlag(null), null);
 });

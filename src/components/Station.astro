@@ -10,8 +10,7 @@ import {
   Flag,
   LinkHorizontal,
 } from "@lucide/astro";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { countryFlag } from "../lib/flag.ts";
 import { presets, type Entry } from "../lib/catalog.ts";
 import { suggestionURL } from "../lib/suggestions.ts";
 import { stationPath } from "../lib/directory.ts";
@@ -23,12 +22,7 @@ interface Props extends Entry {
 }
 const { station, stream: s, country } = Astro.props;
 const { bitrate: b } = s;
-const flag = station.country
-  ? readFileSync(
-      createRequire(import.meta.url).resolve(`flag-icons/flags/4x3/${station.country.toLowerCase()}.svg`),
-      "utf8",
-    )
-  : null;
+const flag = countryFlag(station.country);
 const details = [
   [
     "Bitrate",

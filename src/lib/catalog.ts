@@ -1,3 +1,4 @@
+import regions from "flag-icons/country.json" with { type: "json" };
 import ipaddr from "ipaddr.js";
 import { z } from "zod";
 
@@ -21,7 +22,18 @@ const text = z
   .max(160)
   .regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u)
   .refine((v) => v.trim() === v);
-const link = z.string().max(2048).refine(publicURL, "Expected public HTTP(S) URL");
+// Broadcasters can issue temporary signed redirects. Only check query names on links we publish.
+const link = z
+  .string()
+  .max(2048)
+  .refine(
+    (value) =>
+      publicURL(value) &&
+      ![...new URL(value).searchParams.keys()].some((key) =>
+        /token|password|signature|secret|auth|^key$|api[-_]?key/i.test(key),
+      ),
+    "Expected a public HTTP(S) URL without credentials or private query parameters",
+  );
 const date = z.iso.date();
 const bitrate = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("variable") }),
@@ -66,6 +78,7 @@ export const streamSchema = z
 const tags = z
   .array(text.refine((value) => !value.includes("|")))
   .refine((list) => new Set(list).size === list.length, "Duplicate tag");
+const countries = new Set(regions.filter((region) => region.iso).map((region) => region.code.toUpperCase()));
 export const stationSchema = z.strictObject({
   name: text,
   network: text.optional(),
@@ -73,7 +86,7 @@ export const stationSchema = z.strictObject({
   languages: tags,
   country: z
     .string()
-    .regex(/^[A-Z]{2}$/)
+    .refine((code) => countries.has(code), "Expected an ISO two-letter country code such as GB or NL")
     .nullable(),
   website: link.nullable(),
   streams: z.array(streamSchema).min(1),

@@ -27,7 +27,7 @@
 
 1. After the approved merge, confirm validation on `main` is green. When ready to publish, change the [repository variable](https://github.com/crypt0rr/BitDial.nl/settings/variables/actions) `DEPLOY_ENABLED` to `true`. Changing the variable alone does not run a deployment.
 2. In [Actions → Validate and deploy](https://github.com/crypt0rr/BitDial.nl/actions/workflows/validate.yml), select **Run workflow**, choose `main` and confirm. [Manual runs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) become available after the workflow is on the default branch.
-3. Confirm **validate** and **deploy** both pass. The last step compares the public homepage, sitemap and three playlists with the build and checks the sitemap reference in robots.txt. Open [BitDial.nl](https://bitdial.nl/) and try a playlist download. If initial verification fails, check the custom domain and certificate in Cloudflare before retrying. A failed verification can occur after publication.
+3. Confirm **validate** and **deploy** both pass. The last step compares the public homepage, sitemap and three playlists with the build and checks the sitemap reference in robots.txt. Each asset gets up to three fetch-and-compare attempts with a 15-second timeout per request and delays of two and four seconds. Only verification retries. Open [BitDial.nl](https://bitdial.nl/) and try a playlist download. If initial verification fails, check the custom domain and certificate in Cloudflare before retrying. A failed verification can occur after publication.
 4. Leave `DEPLOY_ENABLED=true` for subsequent merges. Each push to `main` must pass validation and still be the latest revision at the release check. Set the variable to `false` to pause future deployments. The existing site stays online.
 
 ### Optional www redirect
@@ -122,6 +122,8 @@ The Actions summary and the **BitDial stream availability** issue list four outc
 - **Unavailable or skipped** means availability checks prevented a format check. See the tracking issue for the reason.
 
 Mismatches and unverified formats produce an Actions warning. They never trigger archive proposals or write directly to the catalog. Review differences against the broadcaster’s information before editing the catalog. A clean subsequent check clears the warning in the tracking issue.
+
+The **Browser playback changes** section flags successful HTTPS checks when a redirect to HTTP appears or disappears. Verify from another location before updating `redirectsToHttp` in the station file. These advisories leave format counts unchanged and never trigger a PR on their own.
 
 ### Format change proposals
 

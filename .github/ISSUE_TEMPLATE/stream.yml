@@ -37,7 +37,7 @@ body:
     id: country
     attributes:
       label: Country
-      description: Two-letter country code for the broadcaster.
+      description: ISO two-letter country code for the broadcaster, such as NL or GB. Leave blank if unknown.
       placeholder: NL
   - type: input
     id: genres

@@ -117,6 +117,8 @@ query.oninput = () => update("replace");
 sort.onchange = options.onchange = () => update();
 window.onpopstate = readURL;
 readURL();
+query.disabled = false;
+sort.disabled = false;
 
 const dialog = get<HTMLDialogElement>("dialog");
 

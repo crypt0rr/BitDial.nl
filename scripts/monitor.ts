@@ -193,12 +193,22 @@ export async function scan(streams: Stream[], history: History, check = probe) {
 }
 
 export function formatReport(streams: Stream[], results: Result[]) {
+  const playback: string[] = [];
   const mismatches: string[] = [];
   const unknown: string[] = [];
   let matched = 0;
   for (const stream of streams) {
     const result = results.find((r) => r.id === stream.id && r.url === stream.url);
     if (result?.outcome !== "ok") continue;
+    if (
+      stream.url.startsWith("https:") &&
+      Boolean(result.redirectsToHttp) !== Boolean(stream.redirectsToHttp)
+    ) {
+      const change = result.redirectsToHttp
+        ? "HTTPS → HTTP redirect observed. Browser playback may fail."
+        : "HTTPS restored. Browser playback may be available.";
+      playback.push(`- **${stream.id}** · ${change}`);
+    }
     if (!result.format) {
       unknown.push(stream.id);
       continue;
@@ -215,6 +225,12 @@ export function formatReport(streams: Stream[], results: Result[]) {
   if (mismatches.length) lines.push("**Review format changes (catalog → observed)**", mismatches.join("\n"));
   if (unknown.length)
     lines.push(`**Unverified** · Missing, unreadable or unsupported metadata for ${unknown.join(", ")}.`);
+  if (playback.length)
+    lines.push(
+      "### Browser playback changes",
+      "Verify redirect behavior before editing the catalog.",
+      playback.join("\n"),
+    );
   return {
     markdown: lines.join("\n\n"),
     matched,

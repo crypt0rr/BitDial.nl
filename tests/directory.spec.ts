@@ -212,3 +212,32 @@ test("playback errors leave copy and download available", async ({ page, baseURL
   await row.locator(".expand").click();
   await expect(row.locator("a[download]")).toBeVisible();
 });
+
+test("search and sort wait for the URL state and handlers before accepting input", async ({ page }) => {
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/_astro/*.js", async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  const search = page.getByRole("searchbox");
+  const sort = page.getByRole("combobox", { name: "Sort streams" });
+  try {
+    await page.goto("/?q=Jazz&sort=quality", { waitUntil: "commit" });
+    await expect(search).toBeDisabled();
+    await expect(sort).toBeDisabled();
+  } finally {
+    gate.resolve();
+  }
+  await expect(search).toBeEnabled();
+  await expect(sort).toBeEnabled();
+  await expect(search).toHaveValue("Jazz");
+  await expect(sort).toHaveValue("quality");
+  await search.fill("Retro");
+  await sort.selectOption("za");
+  await page.goBack();
+  await expect(sort).toHaveValue("quality");
+  await expect(search).toHaveValue("Retro");
+  await page.goForward();
+  await expect(sort).toHaveValue("za");
+  await expect(search).toHaveValue("Retro");
+});

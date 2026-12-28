@@ -257,3 +257,31 @@ test("new URLs identify name, filename and stream ID conflicts before probing", 
   assert.match(idOnly.message, /SECTOR Next.*stream ID `sector-radio-flac`/);
   assert.doesNotMatch(idOnly.message, /filename/);
 });
+
+test("sensitive query parameters get field-specific feedback before probing", async () => {
+  const sensitive = `${url}?API-Key=synthetic-value`;
+  for (const [body, field] of [
+    [form("New", sensitive), "stream URL"],
+    [form("New", url, undefined, { Website: sensitive }), "website"],
+  ]) {
+    const result = await suggest(body, files, async () => assert.fail("unexpected request"));
+    assert(result.message.includes(field));
+    assert.doesNotMatch(result.message, /synthetic-value/);
+  }
+});
+
+test("country feedback precedes probing and allows blank or lowercase codes", async () => {
+  for (const country of ["UK", "ZZ"]) {
+    const result = await suggest(form("New", url, undefined, { Country: country }), files, async () =>
+      assert.fail("unexpected request"),
+    );
+    assert.match(result.message, country === "UK" ? /GB for the United Kingdom/ : /ISO.*leave Country blank/);
+  }
+  for (const country of ["nl", "GB", ""]) {
+    const result = await suggest(form("New", url, undefined, { Country: country }), files, async () => ({
+      outcome: "ok",
+      format,
+    }));
+    assert.equal(result.station?.country, country.toUpperCase() || null);
+  }
+});
