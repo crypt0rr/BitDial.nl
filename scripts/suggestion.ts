@@ -132,13 +132,22 @@ export async function suggest(
     };
   }
 
+  const base = slug(name);
+  // Archived stations have no page, so there is no “Suggest a new URL” link to send anyone to.
+  const same = stations.filter((s) =>
+    replaces ? s.streams.some((stream) => stream.id === replaces) : base && slug(s.name) === base,
+  );
+  if (same.length && same.every((s) => s.streams.every((stream) => stream.status === "archived")))
+    return {
+      message: `**Archived station.** The URL is new, but ${stationLabel(same[0].name)} is archived and no longer listed. Ask a maintainer to restore it with this address.`,
+    };
+
   const existing = published(stations).find((e) => e.stream.id === replaces);
   if (replaces && (!existing || existing.station.name !== name))
     return {
       message:
         "The station and stream ID don't match a published entry. Use “Suggest a new URL” in the station details.",
     };
-  const base = slug(name);
   const id = replaces || `${base}-flac`;
   const path = existing ? files.get(existing.station) : join(folder, `${base}.json`);
   if (!path || (!existing && (!base || !streamSchema.shape.id.safeParse(id).success)))

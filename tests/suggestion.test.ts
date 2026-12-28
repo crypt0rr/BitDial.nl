@@ -365,6 +365,37 @@ test("new URLs identify name, filename and stream ID conflicts before probing", 
   assert.doesNotMatch(idOnly.message, /filename/);
 });
 
+test("a new URL for an archived station asks for restoration instead of a missing page", async () => {
+  const archive = { date: "2026-01-01", reason: "Repeated 404 responses" };
+  const archived: Station = { ...station, streams: [{ ...stream, status: "archived", archive }] };
+  for (const replaces of [undefined, stream.id]) {
+    const result = await suggest(form("Original", url, replaces), new Map([[archived, path]]), async () =>
+      assert.fail("unexpected probe"),
+    );
+    assert.equal(result.path, undefined);
+    assert.match(result.message, /Archived station.*Original.*maintainer.*restore/);
+    assert.doesNotMatch(result.message, /Suggest a new URL/);
+  }
+  // A station that still has a published variant keeps its page and its link.
+  const partly: Station = { ...archived, streams: [...archived.streams, other] };
+  const listed = await suggest(form("Original"), new Map([[partly, path]]), async () => assert.fail());
+  assert.match(listed.message, /Naming conflict.*Suggest a new URL/);
+  // An archived record of the same name does not affect a listed station.
+  const successor: Station = { ...station, streams: [other] };
+  const twins = new Map([
+    [archived, path],
+    [successor, "src/data/stations/original-2.json"],
+  ]);
+  const taken = await suggest(form("Original"), twins, async () => assert.fail("unexpected probe"));
+  assert.match(taken.message, /Naming conflict/);
+  const moved = await suggest(form("Original", url, "other"), twins, async () => ({
+    outcome: "ok",
+    audio,
+    format,
+  }));
+  assert.equal(moved.path, "src/data/stations/original-2.json");
+});
+
 test("sensitive query parameters get field-specific feedback before probing", async () => {
   const sensitive = `${url}?API-Key=synthetic-value`;
   for (const [body, field] of [
