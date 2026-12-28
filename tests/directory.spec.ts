@@ -514,3 +514,11 @@ test("a page restored by Back follows the theme and volume chosen on the next pa
   await expect(page.locator("#volume")).toHaveValue("0.3");
   await expect(page.locator("#mute")).toHaveAttribute("aria-pressed", "true");
 });
+
+test("the Playlists button stays readable while hovered", async ({ page }) => {
+  await page.goto("/");
+  const button = page.locator(".download summary");
+  await button.hover();
+  await expect(button).toHaveCSS("background-color", "rgb(51, 65, 221)");
+  await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
+});

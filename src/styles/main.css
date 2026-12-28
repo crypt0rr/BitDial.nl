@@ -275,6 +275,7 @@ summary::-webkit-details-marker {
 }
 .download summary:hover {
   background: #3341dd;
+  color: #fff;
 }
 .menu {
   position: absolute;
