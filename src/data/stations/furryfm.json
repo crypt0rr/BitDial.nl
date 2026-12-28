@@ -1,0 +1,27 @@
+{
+  "name": "FurryFM",
+  "genres": [],
+  "languages": [],
+  "country": null,
+  "website": "https://rawrr.dev",
+  "streams": [
+    {
+      "id": "furryfm-flac",
+      "url": "https://radio.rawrr.dev/listen/uwu_radio/icecast_flac.ogg",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
