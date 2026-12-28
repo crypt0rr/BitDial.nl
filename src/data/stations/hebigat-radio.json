@@ -1,0 +1,27 @@
+{
+  "name": "Hebigat Radio",
+  "genres": ["Alternative Rock", "OPM", "New Wave"],
+  "languages": [],
+  "country": "PH",
+  "website": "https://radio.hebigat.com",
+  "streams": [
+    {
+      "id": "hebigat-radio-flac",
+      "url": "https://radio.didaskitchen.com/stream.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
