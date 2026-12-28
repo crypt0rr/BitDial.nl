@@ -168,6 +168,7 @@ test("the public suggestion form distinguishes new stations from each replacemen
     const destination = new URL(href);
     expect(destination.origin + destination.pathname).toBe(form.split("?")[0]);
     expect(destination.searchParams.get("template")).toBe("stream.yml");
+    expect(destination.searchParams.get("title")).toContain(entries[i].station.name);
     expect(destination.searchParams.get("station")).toBe(entries[i].station.name);
     expect(destination.searchParams.get("replaces")).toBe(entries[i].stream.id);
     expect(destination.searchParams.has("stream")).toBe(false);
