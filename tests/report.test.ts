@@ -51,6 +51,7 @@ function setup(t: TestContext, ids = [a.id]) {
     created_at: new Date(0).toISOString(),
     body: `<!-- state:${Buffer.from(JSON.stringify(state)).toString("base64")} -->`,
   };
+  const alerts: { number: number; title: string; body: string }[] = [];
   const pulls: Pull[] = [];
   const calls: string[] = [];
   const branches = new Set<string>();
@@ -61,7 +62,17 @@ function setup(t: TestContext, ids = [a.id]) {
     calls.push(op);
     if (fail.delete(op)) return Response.json({}, { status: 503 });
     const data = JSON.parse(String(init.body ?? "{}"));
-    if (op === "GET issues") return Response.json([issue]);
+    if (op === "GET issues") return Response.json([issue, ...alerts]);
+    if (op === "POST issues") {
+      assert.equal(alerts.length, 0);
+      alerts.push({ number: 6, ...data });
+      return Response.json(alerts[0]);
+    }
+    if (op === "PATCH issues/6") {
+      if (data.state === "closed") alerts.pop();
+      else Object.assign(alerts[0], data);
+      return Response.json({});
+    }
     if (op === "GET commits/main") return Response.json({ sha: "base" });
     if (op === "PATCH issues/5") {
       issue.body = data.body;
@@ -101,6 +112,7 @@ function setup(t: TestContext, ids = [a.id]) {
     env,
     fail,
     calls,
+    alerts,
     branches,
     pulls,
     issue,
@@ -287,4 +299,27 @@ test("a failed proposal lookup can retry from the saved issue", async (t) => {
   await h.publish();
   assert.equal(h.pulls.length, 1);
   assert.equal(h.state().failures[0].missing, 5);
+});
+
+test("persistent silence opens one alert, waits a week to propose archival and recovers", async (t) => {
+  const h = setup(t, []);
+  const results = readings();
+  const silent = results.find((r) => r.id === a.id);
+  assert(silent);
+  silent.outcome = "silent";
+  silent.audio = { rms: null, peak: null, silenceMs: 20000 };
+  for (let i = 0; i <= 28; i++) {
+    h.env.GITHUB_RUN_ID = String(i + 4);
+    await h.publish(results);
+    assert.equal(h.alerts.length, i < 2 ? 0 : 1);
+    assert.equal(h.pulls.length, i < 28 ? 0 : 1);
+  }
+  assert.match(h.alerts[0].body, /silent/);
+  assert.match(h.pulls[0].body ?? "", /29 consecutive audio checks/);
+  assert.doesNotMatch(h.pulls[0].body ?? "", /404|410/);
+  h.env.GITHUB_RUN_ID = "33";
+  await h.publish(readings());
+  assert.equal(h.alerts.length, 0);
+  assert.equal(h.pulls.length, 0);
+  assert.equal(h.state().failures.length, 0);
 });

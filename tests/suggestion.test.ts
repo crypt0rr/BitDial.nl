@@ -46,11 +46,13 @@ const station: Station = {
 };
 const path = "src/data/stations/stable-name.json";
 const files = new Map([[station, path]]);
+const audio = { rms: -18.4, peak: -2.1, silenceMs: 300 };
 const format = { codec: "FLAC", container: "Ogg", channels: 2, sampleRate: 96000, bitDepth: 24 } as const;
 
 test("successful suggestions show detected audio in a GitHub table and explain review", async () => {
   const { message } = await suggest(form(), files, async () => ({
     outcome: "ok",
+    audio,
     verified: "2026-12-28",
     format: { ...format, sampleRate: 44100, bitDepth: 16 },
   }));
@@ -66,6 +68,11 @@ test("successful suggestions show detected audio in a GitHub table and explain r
         "| Bit depth | 16-bit |",
         "| Sample rate | 44.1 kHz |",
         "| Channels | 2 (stereo) |",
+        "| Audio decoding | 20 seconds decoded |",
+        "| Audio signal | Detected |",
+        "| Average (RMS) | -18.4 dBFS |",
+        "| Peak | -2.1 dBFS |",
+        "| Longest silence | 0.300 s |",
         "",
         "**Playlists after merge:** All lossless.",
       ].join("\n"),
@@ -87,7 +94,7 @@ test("new station from form fields uses the FLAC header and flags HTTP redirects
         statusCode: redirect ? 302 : 200,
         headers: redirect ? { location: "http://radio.example.org/live" } : { "content-type": "audio/flac" },
       }) as IncomingMessage;
-    }),
+    }).then((result) => ({ ...result, audio })),
   );
   assert.equal(proposal.path, "src/data/stations/echo-fm.json");
   assert.equal(proposal.station.name, "Écho FM");
@@ -116,7 +123,7 @@ test("the issue template populates the exact station file reconstructed for the 
     Website: "https://sectorradio.com",
     Languages: "English, Russian",
   });
-  const result = await suggest(body, files, async () => ({ outcome: "ok", format }));
+  const result = await suggest(body, files, async () => ({ outcome: "ok", audio, format }));
   assert.ok(result.path);
   const edit = stationEdit(result.path, result.station);
   const { streams, ...metadata } = JSON.parse(edit.json.toString());
@@ -136,7 +143,7 @@ test("the issue template populates the exact station file reconstructed for the 
 
 test("original issues and blank optional fields produce the same station", async () => {
   const legacy = `### Station name\n\nÉcho FM\n\n### Stream URL\n\n${url}\n\n### Replaces stream ID\n\n_No response_\n\n### Additional details\n\nGenre is 90s`;
-  const check = async () => ({ outcome: "ok" as const, format, verified: "2026-12-27" });
+  const check = async () => ({ outcome: "ok" as const, audio, format, verified: "2026-12-27" });
   const result = await suggest(legacy, files, check);
   assert.ok(result.station);
   assert.deepEqual(result.station, (await suggest(form(), files, check)).station);
@@ -168,6 +175,7 @@ test("replacement feedback separates retained playlists from removals", async ()
     new Map([[original, path]]),
     async () => ({
       outcome: "ok",
+      audio,
       format: { ...format, channels: 1, bitDepth: 16 },
     }),
   );
@@ -184,6 +192,7 @@ test("replacement targets the stable path and one variant, clearing old URL evid
     async (s) => ({
       ...s,
       outcome: "ok",
+      audio,
       format,
     }),
   );
@@ -325,8 +334,17 @@ test("country feedback precedes probing and allows blank or lowercase codes", as
   for (const country of ["nl", "GB", ""]) {
     const result = await suggest(form("New", url, undefined, { Country: country }), files, async () => ({
       outcome: "ok",
+      audio,
       format,
     }));
     assert.equal(result.station?.country, country.toUpperCase() || null);
+  }
+});
+
+test("a FLAC header alone or a failed audio sample cannot create a proposal", async () => {
+  for (const outcome of ["ok", "silent", "undecodable", "stalled"] as const) {
+    const result = await suggest(form(), files, async () => ({ outcome, format }));
+    assert.equal(result.path, undefined);
+    assert.match(result.message, /audio|signal/i);
   }
 });

@@ -1,13 +1,24 @@
 import { lookup } from "node:dns";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { get as httpsGet } from "node:https";
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { publicIP, publicURL, type Stream } from "../src/lib/catalog.ts";
 import { differences, formatSchema, readFormat } from "./audio-format.ts";
-
+import { audioFailure, audioFailures, decode, level, levelsSchema } from "./audio-signal.ts";
 import { changeSchema, trackChanges } from "./format-changes.ts";
 
-const outcome = z.enum(["ok", "404", "410", "denied", "limited", "unexpected", "error", "deferred"]);
+const outcome = z.enum([
+  "ok",
+  "404",
+  "410",
+  "denied",
+  "limited",
+  "unexpected",
+  "error",
+  "deferred",
+  ...audioFailures,
+]);
 export const resultSchema = z.strictObject({
   id: z.string(),
   url: z.string(),
@@ -15,6 +26,7 @@ export const resultSchema = z.strictObject({
   redirectsToHttp: z.literal(true).optional(),
   retryAt: z.int().optional(),
   format: formatSchema.optional(),
+  audio: levelsSchema.optional(),
 });
 export type Result = z.infer<typeof resultSchema>;
 export const scanSchema = z.strictObject({
@@ -32,6 +44,7 @@ const failure = resultSchema.extend({
 });
 export const historySchema = z.strictObject({
   lastRun: z.string(),
+  audioStarted: z.int().optional(),
   observedAt: z.int().optional(),
   proposalsPending: z.boolean().optional(),
   failures: z.array(failure),
@@ -39,7 +52,16 @@ export const historySchema = z.strictObject({
 });
 export type History = z.infer<typeof historySchema>;
 const day = 86400000;
-export const eligible = (f: z.infer<typeof failure>) => f.missing >= 5 && f.last - f.missingSince >= day;
+export function eligible(f: z.infer<typeof failure>, audioStarted?: number) {
+  if (audioFailure(f.outcome))
+    return (
+      audioStarted !== undefined &&
+      f.last - audioStarted >= 7 * day &&
+      f.count >= 5 &&
+      f.last - f.first >= day
+    );
+  return f.missing >= 5 && f.last - f.missingSince >= day;
+}
 
 export function advance(history: History, run: string, now: number, streams: Stream[], results: Result[]) {
   const matches = (s: Stream, r: Result) => s.id === r.id && s.url === r.url;
@@ -49,7 +71,13 @@ export function advance(history: History, run: string, now: number, streams: Str
   const widespread =
     unavailable.length >= streams.length / 4 &&
     new Set(unavailable.map((r) => new URL(r.url).hostname)).size > 1;
-  if (incomplete || widespread || history.lastRun === run) return null;
+  if (
+    incomplete ||
+    widespread ||
+    results.filter((r) => audioFailure(r.outcome)).length >= Math.max(2, streams.length / 4) ||
+    history.lastRun === run
+  )
+    return null;
   const failures: History["failures"] = [];
   for (const r of results) {
     if (r.outcome === "ok") continue;
@@ -59,18 +87,24 @@ export function advance(history: History, run: string, now: number, streams: Str
       continue;
     }
     const missing = r.outcome === "404" || r.outcome === "410";
+    const sameAudio =
+      old && audioFailure(r.outcome) && old.outcome === r.outcome && now - old.last <= day / 2;
+    const streak =
+      sameAudio || (old && !audioFailure(r.outcome) && !audioFailure(old.outcome)) ? old : undefined;
     failures.push({
       ...r,
-      first: old?.first ?? now,
-      proposal: missing && old?.missing ? old.proposal : undefined,
+      first: streak?.first ?? now,
+      proposal: sameAudio || (missing && old?.missing) ? old?.proposal : undefined,
       last: now,
-      count: (old?.count ?? 0) + 1,
+      count: (streak?.count ?? 0) + 1,
       missing: missing ? (old?.missing ?? 0) + 1 : 0,
-      missingSince: missing && old?.missing ? old.missingSince : now,
+      missingSince: missing && old?.missing ? old.missingSince : sameAudio ? old.first : now,
     });
   }
   return {
     lastRun: run,
+    audioStarted:
+      history.audioStarted ?? (results.some((r) => r.audio || audioFailure(r.outcome)) ? now : undefined),
     observedAt: now,
     failures,
     changes: trackChanges(history.changes ?? [], now, streams, results),
@@ -111,15 +145,22 @@ export function classify(status: number, mime: string) {
   if (status !== 200 && status !== 206) return "error";
   return /^(audio\/(?!.*(?:mpegurl|scpls))|application\/(?:ogg|flac)\b)/i.test(mime) ? "ok" : "unexpected";
 }
-export async function probe(stream: Pick<Stream, "id" | "url">, request = requestMetadata): Promise<Result> {
+export async function probe(
+  stream: Pick<Stream, "id" | "url">,
+  request = requestMetadata,
+  sample = false,
+): Promise<Result> {
   const { id, url } = stream;
-  const signal = AbortSignal.timeout(15000);
+  const signal = AbortSignal.timeout(45000);
+  const connect = new AbortController();
+  const timer = setTimeout(() => connect.abort(), 15000);
+  const deadline = AbortSignal.any([signal, connect.signal]);
   let target = new URL(url);
   let redirectsToHttp = false;
   try {
     for (let redirects = 0; redirects <= 3; redirects++) {
       if (!publicURL(target.href)) break;
-      const response = await request(target, signal);
+      const response = await request(target, deadline);
       try {
         const status = response.statusCode ?? 0;
         const { location, "content-type": type, "retry-after": retry } = response.headers;
@@ -135,35 +176,75 @@ export async function probe(stream: Pick<Stream, "id" | "url">, request = reques
         const inspectable = /^(?:(?:audio|application)\/(?:x-)?(?:ogg|flac)|application\/octet-stream)$/.test(
           mime,
         );
+        let header: Buffer | undefined;
         const format =
-          (status === 200 || status === 206) && inspectable ? await readFormat(response, signal) : undefined;
+          (status === 200 || status === 206) && inspectable
+            ? await readFormat(response, deadline, (data) => {
+                header = data;
+              })
+            : undefined;
+        clearTimeout(timer);
+        if (sample && header && (!header.length || deadline.aborted)) return { id, url, outcome: "stalled" };
+        const measured =
+          sample && format?.codec === "FLAC" && header
+            ? await decode(response, header, format.channels, deadline)
+            : undefined;
         const retryAt =
           retry && (/^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry));
         return {
           id,
           url,
           outcome: format ? "ok" : outcome,
+          ...measured,
           ...(redirectsToHttp ? { redirectsToHttp } : {}),
           ...(format ? { format } : {}),
-          ...(retryAt && Number.isSafeInteger(retryAt) ? { retryAt } : {}),
+          ...(status >= 400 && retryAt && Number.isSafeInteger(retryAt) ? { retryAt } : {}),
         };
       } finally {
         response.destroy();
       }
     }
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).syscall === "spawn ffmpeg") throw error;
     return { id, url, outcome: "error" };
+  } finally {
+    clearTimeout(timer);
   }
   return { id, url, outcome: "unexpected" };
 }
 
-export async function scan(streams: Stream[], history: History, check = probe) {
+export const sampleStream = (s: Pick<Stream, "id" | "url">) => probe(s, requestMetadata, true);
+
+function confirm(first: Result, second: Result): Result {
+  // Different audio faults are inconclusive. Never escalate one sample alone.
+  return audioFailure(second.outcome) && second.outcome !== first.outcome
+    ? { ...second, outcome: "error" }
+    : second;
+}
+export async function checkSuggestion(
+  stream: Pick<Stream, "id" | "url">,
+  check = sampleStream,
+  wait = () => delay(60000),
+) {
+  const first = await check(stream);
+  if (!audioFailure(first.outcome) || first.retryAt) return first;
+  await wait();
+  return confirm(first, await check(stream));
+}
+
+export async function scan(
+  streams: Stream[],
+  history: History,
+  check = sampleStream,
+  wait = () => delay(60000),
+) {
   const groups = new Map<string, Stream[]>();
   for (const stream of streams) {
     const host = new URL(stream.url).hostname;
     groups.set(host, [...(groups.get(host) ?? []), stream]);
   }
-  const queue = [...groups.values()];
+  const queue = [...groups.values()].sort((a, b) => b.length - a.length);
+  const retry = new Map<string, Result>();
   const results: Result[] = [];
   async function worker() {
     let group = queue.shift();
@@ -183,13 +264,38 @@ export async function scan(streams: Stream[], history: History, check = probe) {
           !result.retryAt
         )
           result = await check(s);
-        results.push(result);
+        const first = retry.get(s.id);
+        if (first) results.push(confirm(first, result));
+        else if (audioFailure(result.outcome) && !result.retryAt) retry.set(s.id, result);
+        else results.push(result);
       }
       group = queue.shift();
     }
   }
   await Promise.all(Array.from({ length: 4 }, () => worker()));
+  // Batch retries to avoid sleeping for a minute per station during an outage.
+  if (retry.size) {
+    await wait();
+    for (const group of groups.values()) {
+      const remaining = group.filter((s) => retry.has(s.id));
+      if (remaining.length) queue.push(remaining);
+    }
+    await Promise.all(Array.from({ length: 4 }, () => worker()));
+  }
   return results;
+}
+
+export function signalReport(results: Result[]) {
+  return [
+    "### Audio signal · 20 seconds",
+    "",
+    "| Stream | Result | RMS (dBFS) | Peak (dBFS) | Longest silence (s) |",
+    "| --- | --- | ---: | ---: | ---: |",
+    ...results.map(({ id, outcome, audio }) => {
+      const status = outcome === "ok" ? (audio ? "Detected" : "Unverified") : outcome;
+      return `| ${id} | ${status} | ${audio ? `${level(audio.rms)} | ${level(audio.peak)} | ${(audio.silenceMs / 1000).toFixed(3)}` : "— | — | —"} |`;
+    }),
+  ].join("\n");
 }
 
 export function formatReport(streams: Stream[], results: Result[]) {
