@@ -112,6 +112,13 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
       `- **${action}** · ${f.id} · ${explain(f)} · ${f.count} ${f.count === 1 ? "check" : "checks"} since ${new Date(f.first).toISOString()}${pause}`,
     );
   }
+  // Each recovery clears the streak, so a stream that keeps dropping out never reaches a review above.
+  for (const { id, checks } of state.recent ?? []) {
+    const down = checks.split("x").length - 1;
+    const streak = state.failures.find((f) => f.id === id);
+    if (down >= 5 && !(streak && now - streak.first >= day))
+      lines.push(`- **Unstable** · ${id} · unavailable in ${down} of the last ${checks.length} checks`);
+  }
   if (!state.failures.length && next)
     lines.push("All published endpoints returned recognized media headers.");
   const save = async () => {
@@ -266,11 +273,12 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
         .filter((p) => p.matches(entry.stream))
         .map((p) => p.file)
         .join(", ");
+      const recent = next.recent?.find((r) => r.id === f.id && r.url === f.url)?.checks;
       f.proposal = await propose(
         entry,
         branch,
         message,
-        `<!-- bitdial:${f.id} -->\n${evidence}\n\nAffected playlists — ${affected}. Check for a replacement URL or regional restriction before approving.`,
+        `<!-- bitdial:${f.id} -->\n${evidence} Recent checks, oldest first — \`${recent}\`. An x is a failure.\n\nAffected playlists — ${affected}. Check for a replacement URL or regional restriction before approving.`,
         {
           ...entry.stream,
           status: "archived",

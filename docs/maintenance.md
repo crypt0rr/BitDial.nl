@@ -125,6 +125,8 @@ The Actions summary and the **BitDial stream availability** issue list four outc
 - **Unverified** means the endpoint returned media headers but the format metadata was missing, unsupported or unreadable. The media type is shown in parentheses.
 - **Unavailable or skipped** means availability checks prevented a format check. The tracking issue lists the outcome and its cause, such as `HTTP 503`, `timeout`, `CERT_HAS_EXPIRED` for an expired certificate or `ENOTFOUND` for a missing domain.
 
+A successful check clears a failure streak. The tracking issue marks a stream as **Unstable** when at least 5 of its last 28 checks failed and it is not already listed for review.
+
 Mismatches and unverified formats produce an Actions warning. They never trigger archive proposals or write directly to the catalog. Review differences against the broadcaster’s information before editing the catalog. A clean subsequent check clears the warning in the tracking issue.
 
 Edits to the tracking issue notify nobody. A second issue, **BitDial streams need review**, therefore mentions the repository owner when it opens and in one comment for each stream added later. It lists streams that failed for 24 hours, streams with the same audio fault in three consecutive checks and streams that served another codec than FLAC for 24 hours. A refusal that matches a restriction in the catalog is left out. The issue closes when no stream qualifies. If you close it yourself, it stays closed until another stream needs review. Proposal PRs mention the owner too.

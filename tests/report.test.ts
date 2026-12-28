@@ -262,6 +262,25 @@ test("paused and deferred scans preserve a PR, denial retires it, a fresh streak
   assert.equal(h.pulls.length, 0);
 });
 
+test("a stream that keeps dropping out is reported as unstable, also in its archive PR", async (t) => {
+  const h = setup(t, []);
+  async function publish(from: number, to: number, down: (run: number) => boolean) {
+    for (let run = from; run <= to; run++) {
+      h.env.GITHUB_RUN_ID = String(run);
+      await h.publish(readings(down(run) ? [a.id] : []));
+    }
+  }
+  await publish(4, 15, (run) => run % 2 === 1);
+  assert.match(h.issue.body, new RegExp(`Unstable\\*\\* · ${a.id} · unavailable in 6 of the last 11 checks`));
+  await publish(16, 21, (run) => run > 16);
+  assert.match(h.pulls[0].body ?? "", /`x\.x\.x\.x\.x\.x\.xxxxx`/);
+  // The archive candidate itself is listed instead.
+  assert.doesNotMatch(h.issue.body, /Unstable/);
+  await publish(22, 50, () => false);
+  assert.doesNotMatch(h.issue.body, /Unstable/);
+  assert.deepEqual(h.state().recent, []);
+});
+
 test("legacy archive PRs stay linked until the URL changes", async (t) => {
   const h = setup(t);
   await h.publish();

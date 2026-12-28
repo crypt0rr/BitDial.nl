@@ -73,6 +73,8 @@ export const historySchema = z.object({
   announced: z.array(z.string()).optional(),
   failures: known(failure),
   changes: known(changeSchema).optional(),
+  // The last 28 checks of each stream that failed at least once. An x marks a failure.
+  recent: known(z.object({ id: z.string(), url: z.string(), checks: z.string() })).optional(),
 });
 export type History = z.infer<typeof historySchema>;
 const day = 86400000;
@@ -125,6 +127,11 @@ export function advance(history: History, run: string, now: number, streams: Str
       proposal: streak?.proposal,
     });
   }
+  const recent = results.flatMap(({ id, url, outcome }) => {
+    const old = history.recent?.find((r) => r.id === id && r.url === url)?.checks ?? "";
+    const checks = `${old}${outcome === "deferred" ? "" : outcome === "ok" ? "." : "x"}`.slice(-28);
+    return checks.includes("x") ? [{ id, url, checks }] : [];
+  });
   return {
     lastRun: run,
     audioStarted:
@@ -133,6 +140,7 @@ export function advance(history: History, run: string, now: number, streams: Str
     announced: history.announced,
     failures,
     changes: trackChanges(history.changes ?? [], now, streams, results),
+    recent,
   };
 }
 
