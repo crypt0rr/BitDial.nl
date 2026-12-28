@@ -1,7 +1,7 @@
 {
   "name": "BluesWave Radio",
   "country": "GR",
-  "genres": ["Blues"],
+  "genres": ["Blues", "Blues Rock"],
   "languages": [],
   "website": "https://blueswave.radio",
   "streams": [
@@ -18,10 +18,11 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-26"
+        "verified": "2026-12-28"
       },
       "status": "published",
-      "container": "Ogg"
+      "container": "Ogg",
+      "note": "Includes live track metadata."
     }
   ]
 }

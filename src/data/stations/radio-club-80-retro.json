@@ -1,7 +1,7 @@
 {
   "name": "Radio Club 80 Retro",
   "country": "CL",
-  "genres": ["Retro"],
+  "genres": ["Retro", "Pop"],
   "languages": ["Spanish"],
   "website": "https://stations.radioclub80.cl",
   "network": "Radio Club 80",
@@ -19,7 +19,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-26"
+        "verified": "2026-12-28"
       },
       "status": "published",
       "container": "Ogg"

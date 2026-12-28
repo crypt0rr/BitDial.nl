@@ -1,7 +1,7 @@
 {
   "name": "Fréquence 3 Dance",
   "country": "FR",
-  "genres": ["Dance"],
+  "genres": ["Dance", "House", "Electronic"],
   "languages": ["French"],
   "website": "https://www.frequence3.com",
   "network": "Fréquence 3",
@@ -19,7 +19,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-26"
+        "verified": "2026-12-28"
       },
       "status": "published",
       "container": "Ogg"
