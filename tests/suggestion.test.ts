@@ -351,6 +351,20 @@ test("duplicate URLs identify the stream and take precedence over naming conflic
   assert.equal(current.path, undefined);
 });
 
+test("switching a listed address between HTTP and HTTPS is a replacement, not a new station", async () => {
+  const twin = other.url.replace("https:", "http:");
+  const added = await suggest(form("New", twin), files, async () => assert.fail("unexpected probe"));
+  assert.match(added.message, /Duplicate URL.*published.*Original.*`other`/);
+  const foreign = await suggest(form("Original", twin, stream.id), files, async () => assert.fail());
+  assert.match(foreign.message, /Duplicate URL.*`other`/);
+  const replaced = await suggest(form("Original", twin, "other"), files, async () => ({
+    outcome: "ok",
+    audio,
+    format,
+  }));
+  assert.equal(replaced.station?.streams[1].url, twin);
+});
+
 test("new URLs identify name, filename and stream ID conflicts before probing", async () => {
   const next = {
     ...station,

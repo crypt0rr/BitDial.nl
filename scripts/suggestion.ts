@@ -112,11 +112,14 @@ export async function suggest(
   if (Object.values(input).some((value) => value?.includes("<")))
     return { message: "Please leave the < sign out of the form. It can hide other parts of the issue." };
   const address = new URL(url);
+  // HTTP and HTTPS on one address serve the same stream. Only its own replacement may switch between them.
+  const location = ({ protocol, host, pathname, search }: URL, id: string) =>
+    (id === replaces ? protocol : "") + host + pathname + search;
 
   const stations = [...files.keys()];
   const matches = stations.flatMap((station) =>
     station.streams
-      .filter((stream) => new URL(stream.url).href === address.href)
+      .filter((stream) => location(new URL(stream.url), stream.id) === location(address, stream.id))
       .map((stream) => ({ station, stream })),
   );
   // A previously archived URL may now belong to a published stream.
