@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { readCatalog } from "../scripts/catalog.ts";
 import { presets } from "../src/lib/catalog.ts";
 import { cover } from "../src/lib/cover.ts";
@@ -200,6 +200,97 @@ test("live player switches streams, survives filtering and disconnects on stop",
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.locator("#stop").click();
   await expect(audio).toHaveCount(0);
+  await expect(page.locator("#player")).toBeHidden();
+});
+
+async function serveAudio(page: Page) {
+  const requests: string[] = [];
+  await page.route(/^https:/, (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({ path: "tests/fixtures/silence.flac", contentType: "audio/flac" });
+  });
+  return requests;
+}
+
+test("a refresh resumes the station, volume and mute until playback is stopped", async ({ page }) => {
+  const requests = await serveAudio(page);
+  await page.goto("/");
+  const row = page.locator("article:has(.listen)").nth(1);
+  const url = await row.locator("code").textContent();
+  const audio = page.locator("#player audio");
+  const state = page.locator("#playing-state");
+  await row.locator(".listen").click();
+  await page.locator("#volume").press("ArrowLeft");
+  await expect(state).toContainText("Live");
+  await page.reload();
+  await expect(state).toContainText("Live");
+  await expect(page.locator("#playing-name")).toHaveText((await row.getAttribute("data-name")) ?? "");
+  await expect(row.locator(".listen")).toHaveAccessibleName(/^Stop /);
+  await expect(audio).toHaveJSProperty("volume", 0.99);
+  await expect(audio).toHaveJSProperty("muted", false);
+  await page.locator("#mute").click();
+  await page.reload();
+  await expect(state).toContainText("Live");
+  await expect(audio).toHaveJSProperty("muted", true);
+
+  // Firefox aborts the stream and reports an error before it unloads the page.
+  await audio.dispatchEvent("error");
+  await expect(state).toContainText("Copy URL");
+  await page.reload();
+  await expect(state).toContainText("Live");
+  expect(new Set(requests)).toEqual(new Set([url]));
+
+  // Opening another page ends playback, and a later refresh there must not bring it back.
+  await row.locator(".station-link").click();
+  await expect(page.locator(".station-page")).toBeVisible();
+  await expect(page.locator("#player")).toBeHidden();
+  await page.reload();
+  await expect(page.locator(".listen").first()).toBeEnabled();
+  await expect(page.locator("#player")).toBeHidden();
+
+  await page.locator(".listen").first().click();
+  await expect(state).toContainText("Live");
+  await page.locator("#stop").click();
+  const count = requests.length;
+  await page.reload();
+  await expect(page.locator(".listen").first()).toBeEnabled();
+  await expect(page.locator("#player")).toBeHidden();
+  expect(requests).toHaveLength(count);
+});
+
+test("a refresh offers Resume when the browser blocks autoplay", async ({ page }) => {
+  await serveAudio(page);
+  // Browsers can refuse sound until the listener interacts with the refreshed page.
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      return navigator.userActivation.isActive
+        ? play.call(this)
+        : Promise.reject(new DOMException("Blocked", "NotAllowedError"));
+    };
+  });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/");
+  const resume = page.getByRole("button", { name: "Resume" });
+  const state = page.locator("#playing-state");
+  await page.locator(".listen").first().click();
+  await expect(state).toContainText("Live");
+  await expect(resume).toBeHidden();
+  for (let refresh = 0; refresh < 2; refresh++) {
+    await page.reload();
+    await expect(resume).toBeVisible();
+    await expect(page.locator("audio")).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await resume.press("Enter");
+  await expect(state).toContainText("Live");
+  await expect(resume).toBeHidden();
+  await expect(page.locator("#stop")).toBeFocused();
+  await page.reload();
+  await page.locator("#dismiss").click();
+  await expect(page.locator("#player")).toBeHidden();
+  await page.reload();
+  await expect(page.locator(".listen").first()).toBeEnabled();
   await expect(page.locator("#player")).toBeHidden();
 });
 
