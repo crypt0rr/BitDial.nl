@@ -1,0 +1,27 @@
+{
+  "name": "95bFM",
+  "genres": ["Alternative"],
+  "languages": ["English"],
+  "country": "NZ",
+  "website": "https://95bfm.com",
+  "streams": [
+    {
+      "id": "95bfm-flac",
+      "url": "https://streams.95bfm.com/stream112",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
