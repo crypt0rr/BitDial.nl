@@ -522,3 +522,14 @@ test("the Playlists button stays readable while hovered", async ({ page }) => {
   await expect(button).toHaveCSS("background-color", "rgb(51, 65, 221)");
   await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
 });
+
+test("element IDs stay unique and each country shares one flag file", async ({ page, request }) => {
+  await page.goto("/");
+  const ids = await page.locator("[id]").evaluateAll((els) => els.map((el) => el.id));
+  expect(ids).toEqual([...new Set(ids)]);
+  const flags = await page.locator("img.flag").evaluateAll((els) => els.map((el) => el.getAttribute("src")));
+  const listed = entries.flatMap(({ station: { country: c } }) => (c ? `/flags/${c.toLowerCase()}.svg` : []));
+  expect(flags).toEqual(listed);
+  for (const path of new Set(listed))
+    expect((await request.get(path)).headers()["content-type"], path).toContain("image/svg+xml");
+});
