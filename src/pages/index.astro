@@ -49,6 +49,7 @@ const choices = presets.map((p) => ({ ...p, count: rows.filter((r) => p.matches(
           <input
             type="search"
             id="query"
+            disabled
             placeholder="Search stations, genres, or countries…"
             aria-label="Search stations, genres, or countries"
             autocomplete="off"
@@ -111,7 +112,7 @@ const choices = presets.map((p) => ({ ...p, count: rows.filter((r) => p.matches(
           </span>
           <label class="js">
             <ArrowDownAZ size={16} />
-            <select aria-label="Sort streams" id="sort">
+            <select aria-label="Sort streams" id="sort" disabled>
               <option value="az">Name A–Z</option>
               <option value="za">Name Z–A</option>
               <option value="quality">Quality</option>
