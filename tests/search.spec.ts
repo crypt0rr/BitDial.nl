@@ -63,6 +63,20 @@ test("sitemap, canonical links and structured data agree with the published cata
       expect(data.title).toContain(name);
       expect(data.page.mainEntity).toMatchObject({ "@type": "RadioStation", name });
       expect(data.streams).toEqual(entries.map((e) => e.stream.url));
+      const { genres, network } = entries[0].station;
+      const likeness = (other: string) => {
+        const station = stations.get(other)?.[0].station;
+        const shared = station?.genres.filter((genre) => genres.includes(genre)).length ?? 0;
+        const all = new Set([...genres, ...(station?.genres ?? [])]).size;
+        return shared / (all || 1) + (network && station?.network === network ? 0.1 : 0);
+      };
+      const best = [...stations.keys()]
+        .filter((other) => other !== path && likeness(other))
+        .map(likeness)
+        .sort((a, b) => b - a)
+        .slice(0, 5);
+      const shown = data.links.map((link) => likeness(link ?? ""));
+      expect(shown, `Stations related to ${path}`).toEqual(best);
     } else {
       expect(new Set(data.links)).toEqual(new Set(stations.keys()));
       expect(data.page.mainEntity.itemListElement.map((item: { url: string }) => item.url)).toEqual(
