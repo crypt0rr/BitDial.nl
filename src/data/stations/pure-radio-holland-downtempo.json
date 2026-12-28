@@ -1,0 +1,28 @@
+{
+  "name": "Pure Radio Holland Downtempo",
+  "country": "NL",
+  "genres": ["Electronic", "Downtempo", "Chill"],
+  "languages": [],
+  "website": "https://pureradio.eu/",
+  "network": "Pure Radio Holland",
+  "streams": [
+    {
+      "id": "pure-radio-holland-downtempo-flac",
+      "url": "https://streamserver.pure-isp.eu/radio/8040/flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "sampleRate": 48000,
+      "bitDepth": 16,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "GGRN - Global German Radio Network",
+  "country": "DE",
+  "genres": ["Rock", "Classic Rock", "Hard Rock", "Metal", "Progressive Rock"],
+  "languages": [],
+  "website": "https://ggrn.de/wordpress/",
+  "streams": [
+    {
+      "id": "ggrn-flac",
+      "url": "http://ggrn.de:8040/ggrn.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "sampleRate": 48000,
+      "bitDepth": 24,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published",
+      "note": "Experimental station with intermittent broadcasts."
+    }
+  ]
+}

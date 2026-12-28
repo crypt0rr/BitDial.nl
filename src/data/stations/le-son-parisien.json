@@ -1,0 +1,27 @@
+{
+  "name": "Le Son Parisien",
+  "country": "FR",
+  "genres": ["Electronic", "Indie", "Alternative", "Lounge"],
+  "languages": [],
+  "website": "https://www.lesonparisien.com/en/",
+  "streams": [
+    {
+      "id": "le-son-parisien-flac",
+      "url": "http://stream.lesonparisien.com/live.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "sampleRate": 44100,
+      "bitDepth": 16,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "Dance Wave!",
+  "country": "HU",
+  "genres": ["Dance", "Electronic", "House", "Trance"],
+  "languages": [],
+  "website": "https://dancewave.online/",
+  "streams": [
+    {
+      "id": "dance-wave-flac",
+      "url": "http://stream1.dancewave.online:8080/dance.flac.ogg",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "sampleRate": 44100,
+      "bitDepth": 16,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

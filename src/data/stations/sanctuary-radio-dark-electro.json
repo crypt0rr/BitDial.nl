@@ -1,0 +1,28 @@
+{
+  "name": "Sanctuary Radio Dark Electro",
+  "country": "US",
+  "genres": ["Electronic", "Darkwave", "EBM", "Industrial", "Goth"],
+  "languages": [],
+  "website": "https://www.sanctuaryradio.com/",
+  "network": "Sanctuary Radio",
+  "streams": [
+    {
+      "id": "sanctuary-radio-dark-electro-flac",
+      "url": "http://66.94.113.88:8000/ultra_hq",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "sampleRate": 44100,
+      "bitDepth": 16,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

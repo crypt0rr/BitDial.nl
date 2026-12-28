@@ -1,0 +1,29 @@
+{
+  "name": "SECTOR Radio - 00s",
+  "country": "RU",
+  "genres": ["00s", "Pop", "Rock", "R&B", "Hip-Hop"],
+  "languages": [],
+  "website": "https://sectorradio.com",
+  "network": "SECTOR",
+  "streams": [
+    {
+      "id": "sector-radio-00s-flac",
+      "url": "http://89.223.45.5:8000/indigo-flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "sampleRate": 44100,
+      "bitDepth": 24,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published",
+      "note": "Also known as SECTOR Indigo."
+    }
+  ]
+}

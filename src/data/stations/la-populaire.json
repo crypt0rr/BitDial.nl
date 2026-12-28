@@ -1,0 +1,27 @@
+{
+  "name": "La Pop'ulaire",
+  "country": "RE",
+  "genres": ["Pop"],
+  "languages": [],
+  "website": "https://lapopulai.re/",
+  "streams": [
+    {
+      "id": "la-populaire-flac",
+      "url": "http://hyperion.lapopulai.re:8000/radio.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "sampleRate": 48000,
+      "bitDepth": 16,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
