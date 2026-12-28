@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { deflateSync, inflateSync } from "node:zlib";
 import { presets, type Stream } from "../src/lib/catalog.ts";
 import { differences } from "./audio-format.ts";
 import { audioFailure } from "./audio-signal.ts";
@@ -16,6 +17,25 @@ import {
   scanSchema,
   signalReport,
 } from "./monitor.ts";
+
+// GitHub refuses an issue above 65,536 characters. Shorten the list for people and never the state.
+export function issueBody(text: string, state: History) {
+  const json = Buffer.from(JSON.stringify(state));
+  // Compress only a large state. After a revert, an older version can still read the others.
+  const saved = `<!-- state:${(json.length > 30000 ? deflateSync(json) : json).toString("base64")} -->`;
+  const room = 65000 - saved.length;
+  const list =
+    text.length > room
+      ? `${text.slice(0, text.lastIndexOf("\n", room))}\n\n**The list is too long for an issue. The summary of the last check has all of it.**`
+      : text;
+  return `${list}\n\n${saved}`;
+}
+export function readState(body?: string): History {
+  const saved = body?.match(/<!-- state:([a-zA-Z0-9+/=]+) -->/)?.[1];
+  if (!saved) return { lastRun: "", failures: [] };
+  const data = Buffer.from(saved, "base64");
+  return historySchema.parse(JSON.parse(String(data[0] === 0x78 ? inflateSync(data) : data)));
+}
 
 export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: unknown) {
   const {
@@ -39,10 +59,7 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   }
   const issues = await api<Issue[]>("issues?creator=github-actions%5Bbot%5D&state=open&per_page=100");
   let issue = issues.find((i) => i.title === title);
-  const stored = issue?.body?.match(/<!-- state:([a-zA-Z0-9+/=]+) -->/)?.[1];
-  const history: History = stored
-    ? historySchema.parse(JSON.parse(Buffer.from(stored, "base64").toString()))
-    : { lastRun: "", failures: [] };
+  const history = readState(issue?.body);
   if (mode === "prepare") {
     writeFileSync("history.json", JSON.stringify(history));
     return;
@@ -69,8 +86,6 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   const pausedSince = history.pausedSince ?? now;
   const state: History = next ?? { ...history, observedAt: now, pausedSince };
   const formats = formatReport(streams, results);
-  if (env.GITHUB_STEP_SUMMARY)
-    appendFileSync(env.GITHUB_STEP_SUMMARY, `${formats.markdown}\n\n${signalReport(results)}\n`);
   if (formats.mismatches || formats.unknown) {
     console.log(
       `::warning title=Stream format review::Mismatched formats ${formats.mismatches} · Unverified formats ${formats.unknown}. See the run summary.`,
@@ -148,12 +163,13 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   }
   if (!state.failures.length && next)
     lines.push("All published endpoints returned recognized media headers.");
+  if (env.GITHUB_STEP_SUMMARY)
+    appendFileSync(
+      env.GITHUB_STEP_SUMMARY,
+      `${[...lines, formats.markdown, signalReport(results)].join("\n\n")}\n`,
+    );
   const save = async () => {
-    const body = [
-      ...lines,
-      formats.markdown,
-      `<!-- state:${Buffer.from(JSON.stringify(state)).toString("base64")} -->`,
-    ].join("\n\n");
+    const body = issueBody([...lines, formats.markdown].join("\n\n"), state);
     issue = await api<Issue>(issue ? `issues/${issue.number}` : "issues", issue ? "PATCH" : "POST", {
       title,
       body,

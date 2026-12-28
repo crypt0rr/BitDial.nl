@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { readCatalog } from "../scripts/catalog.ts";
 import type { Pull } from "../scripts/github.ts";
-import { advance, type History, historySchema, type Result } from "../scripts/monitor.ts";
-import { report } from "../scripts/report.ts";
+import { advance, type History, type Result } from "../scripts/monitor.ts";
+import { issueBody, readState, report } from "../scripts/report.ts";
 
 const streams = readCatalog().map((e) => e.stream);
 const [a, b, c] = streams.filter((s) => !s.restriction);
@@ -82,9 +82,7 @@ function setup(t: TestContext, ids = [a.id]) {
     if (op === "GET commits/main") return Response.json({ sha: "base" });
     if (op === "PATCH issues/5") {
       issue.body = data.body;
-      state = historySchema.parse(
-        JSON.parse(Buffer.from(issue.body.split("<!-- state:")[1].split(" ")[0], "base64").toString()),
-      );
+      state = readState(issue.body);
       return Response.json(issue);
     }
     if (op === "GET pulls") return Response.json(pulls);
@@ -550,4 +548,32 @@ test("one failed check stays out of the review issue while an outage pauses the 
   assert.match(h.issue.body, new RegExp(`\\*\\*Retry\\*\\* · ${once} `));
   assert.match(h.alerts[0].body, /Monitoring/);
   assert(!h.alerts[0].body.includes(once));
+});
+
+test("the tracking issue stays within GitHub's limit when a large catalog fails", () => {
+  const failures: History["failures"] = Array.from({ length: 600 }, (_, i) => ({
+    id: `station-${i}-flac`,
+    url: `https://radio${i}.example.org/live.flac`,
+    outcome: "error",
+    reason: "ERR_TLS_CERT_ALTNAME_INVALID",
+    first: start,
+    last: start + i,
+    count: 12,
+    missing: 0,
+    missingSince: start,
+  }));
+  const state: History = {
+    lastRun: "1",
+    failures,
+    recent: failures.map(({ id, url }) => ({ id, url, checks: "x".repeat(28) })),
+  };
+  const lines = failures.map(
+    (f) => `- **Review** · ${f.id} · error (\`${f.reason}\`) · 12 checks since 2026-02-01`,
+  );
+  const body = issueBody(lines.join("\n\n"), state);
+  assert(body.length <= 65536);
+  assert.match(body, /station-0-flac.*too long for an issue/s);
+  assert.deepEqual(readState(body), state);
+  // A small state stays readable for an older version after a revert.
+  assert.match(issueBody("All good", { lastRun: "1", failures: [] }), /^All good\n\n<!-- state:eyJ/);
 });

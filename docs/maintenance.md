@@ -118,7 +118,7 @@ The reporter saves an accepted scan to the tracking issue before attempting PR c
 
 Each scan reads the [FLAC STREAMINFO metadata](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.2) for native FLAC or [Ogg FLAC](https://www.rfc-editor.org/rfc/rfc9639.html#section-10.1). It compares codec, bit depth and sample rate, plus channel count and container when present in the catalog. Only structured observations are saved in the run artifact. The check cannot measure variable bitrate, sustained playback or the resolution of the original recording.
 
-The Actions summary and the **BitDial stream availability** issue list four outcomes.
+The Actions summary and the **BitDial stream availability** issue list four outcomes. GitHub limits the size of an issue, so a very long list continues in the summary only.
 
 - **Matched** means the observed format agrees with all declared fields.
 - **Mismatched** lists the expected and observed values for review. A switch to MP3, AAC, Ogg Opus or Vorbis is also flagged.
