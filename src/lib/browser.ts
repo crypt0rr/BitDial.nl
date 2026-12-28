@@ -1,4 +1,9 @@
-import { get } from "./controls.ts";
+// Importing this from controls.ts would create a shared chunk and an extra round trip before search works.
+function get<T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = document): T {
+  const element = root.querySelector<T>(selector);
+  if (!element) throw new Error(`Missing ${selector}`);
+  return element;
+}
 
 const normalize = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const query = get<HTMLInputElement>("#query");
