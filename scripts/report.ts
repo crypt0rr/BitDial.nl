@@ -5,7 +5,7 @@ import { differences } from "./audio-format.ts";
 import { readCatalog } from "./catalog.ts";
 import { proposedFormat } from "./format-changes.ts";
 import { createStationPull, type Pull, repository } from "./github.ts";
-import { advance, eligible, formatReport, type History, historySchema, resultSchema } from "./monitor.ts";
+import { advance, eligible, formatReport, type History, historySchema, scanSchema } from "./monitor.ts";
 
 export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: unknown) {
   const {
@@ -39,11 +39,15 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   }
   if (mode !== "publish") throw new Error("Expected prepare or publish");
   const entries = readCatalog();
-  const results = resultSchema.array().parse(artifact ?? JSON.parse(readFileSync("results.json", "utf8")));
+  const scan = scanSchema.parse(artifact ?? JSON.parse(readFileSync("results.json", "utf8")));
+  if (scan.run !== run) throw new Error("Scan belongs to another workflow run");
+  const { results, observedAt: now } = scan;
   const latest = await api<{ sha: string }>("commits/main");
   const retry = history.lastRun === run;
-  if (latest.sha !== sha || (retry && !history.proposalsPending)) return;
-  const now = Date.now();
+  if (latest.sha !== sha) return;
+  if (retry) {
+    if (!history.proposalsPending || history.observedAt !== now) return;
+  } else if (history.observedAt !== undefined && now <= history.observedAt) return;
   const streams = entries.map((e) => e.stream);
   const next: History | null = retry ? history : advance(history, run, now, streams, results);
   const state = next ?? history;

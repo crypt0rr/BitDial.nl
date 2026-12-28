@@ -35,6 +35,7 @@ function setup(t: TestContext, ids = [a.id]) {
   let state: History = { lastRun: "", failures: [] };
   for (let i = 0; i < 4; i++)
     state = advance(state, String(i), start + i * 6 * hour, streams, readings(ids)) as History;
+  delete state.observedAt; // Simulate history written before scan timestamps.
   const env: NodeJS.ProcessEnv = {
     GITHUB_SHA: "base",
     GITHUB_REPOSITORY: repo,
@@ -103,7 +104,8 @@ function setup(t: TestContext, ids = [a.id]) {
     pulls,
     issue,
     state: () => state,
-    publish: (results = readings(ids)) => report("publish", env, results),
+    publish: (results = readings(ids), observedAt = start + Number(env.GITHUB_RUN_ID) * 6 * hour) =>
+      report("publish", env, { run: env.GITHUB_RUN_ID, observedAt, results }),
   };
 }
 
@@ -152,4 +154,40 @@ test("failed close cannot discard a recovery", async (t) => {
   await assert.rejects(h.publish(readings()), /proposal operations/);
   assert.deepEqual(h.state().failures, []);
   assert.match(h.issue.body, /close #100/);
+});
+
+test("late reporting and A → B → A replays cannot inflate a missing streak", async (t) => {
+  const h = setup(t);
+  const late = start + 23 * hour;
+  await h.publish(undefined, late);
+  assert.equal(h.state().observedAt, late);
+  assert.equal(h.state().failures[0].missing, 5);
+  assert.equal(h.pulls.length, 0);
+  h.env.GITHUB_RUN_ID = "5";
+  await h.publish(readings());
+  const before = h.issue.body;
+  h.calls.length = 0;
+  h.env.GITHUB_RUN_ID = "4";
+  await h.publish(undefined, late);
+  assert.equal(h.issue.body, before);
+  assert.deepEqual(h.calls, ["GET issues", "GET commits/main"]);
+  await assert.rejects(
+    report("publish", h.env, { run: "5", observedAt: late, results: readings() }),
+    /another workflow/,
+  );
+});
+
+test("format streak gaps are measured at scan time", async (t) => {
+  const h = setup(t, []);
+  const results = readings();
+  const format = results.find((r) => r.format?.codec === "FLAC")?.format;
+  assert(format?.codec === "FLAC");
+  format.sampleRate = 48001;
+  await h.publish(results, start + 24 * hour);
+  h.env.GITHUB_RUN_ID = "5";
+  await h.publish(results, start + 36 * hour);
+  assert.equal(h.state().changes?.[0].count, 2);
+  h.env.GITHUB_RUN_ID = "6";
+  await h.publish(results, start + 48 * hour + 1);
+  assert.equal(h.state().changes?.[0].count, 1);
 });
