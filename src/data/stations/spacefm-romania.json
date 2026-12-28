@@ -1,0 +1,27 @@
+{
+  "name": "SpaceFM Romania",
+  "genres": ["Dance", "House"],
+  "languages": [],
+  "country": "RO",
+  "website": "https://spacefm.ro",
+  "streams": [
+    {
+      "id": "spacefm-romania-flac",
+      "url": "https://spacefm.live/listen/spacefm_romania/flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
