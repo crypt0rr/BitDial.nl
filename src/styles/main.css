@@ -992,7 +992,8 @@ dialog p {
 }
 .listen:hover svg,
 .listen.playing svg,
-#stop {
+#stop,
+#resume {
   background: var(--accent);
   color: var(--panel);
 }
@@ -1025,6 +1026,11 @@ dialog p {
   height: 40px;
   border-radius: 50%;
   justify-content: center;
+}
+#player #resume {
+  width: auto;
+  padding-inline: 14px;
+  border-radius: 20px;
 }
 #volume {
   width: clamp(60px, 16vw, 110px);

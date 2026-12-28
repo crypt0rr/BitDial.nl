@@ -50,12 +50,21 @@ for (const el of document.querySelectorAll("article")) {
 
 const player = get("#player");
 const stopButton = get("#stop");
+const resume = get("#resume");
 const dismiss = get("#dismiss");
 const mute = get("#mute");
 const volume = get<HTMLInputElement>("#volume");
 const state = get("#playing-state");
 let bufferingTimer: number;
 let active: { audio: HTMLAudioElement; button: HTMLButtonElement; name: string } | undefined;
+// The station shown in the player, including one that is blocked or has failed.
+let current: HTMLButtonElement | undefined;
+
+function showControls(mode: "playing" | "blocked" | "failed") {
+  stopButton.hidden = mute.hidden = volume.hidden = mode !== "playing";
+  resume.hidden = mode !== "blocked";
+  dismiss.hidden = mode === "playing";
+}
 
 function disconnect() {
   if (!active) return;
@@ -72,13 +81,28 @@ function disconnect() {
 }
 
 function closePlayer() {
-  const button = active?.button;
+  const button = current;
   disconnect();
+  current = undefined;
   player.hidden = true;
   if (button?.offsetParent) button.focus({ preventScroll: true });
 }
 stopButton.onclick = dismiss.onclick = closePlayer;
-window.addEventListener("pagehide", closePlayer);
+resume.onclick = () => {
+  current?.click();
+  stopButton.focus();
+};
+window.addEventListener("pagehide", () => {
+  // Firefox aborts the stream before this event, so the audio may already be gone.
+  const id = current?.closest("article")?.dataset.id;
+  const muted = mute.getAttribute("aria-pressed") === "true";
+  try {
+    sessionStorage.setItem("player", JSON.stringify({ id, volume: volume.value, muted }));
+  } catch {
+    /* Resuming is optional. */
+  }
+  closePlayer();
+});
 
 function setVolume(muted: boolean) {
   mute.setAttribute("aria-pressed", String(muted));
@@ -100,13 +124,13 @@ for (const el of document.querySelectorAll("article")) {
   button.onclick = () => {
     if (active?.button === button) return closePlayer();
     disconnect();
+    current = button;
     const name = el.dataset.name ?? "";
     const audio = new Audio();
     active = { audio, button, name };
     player.append(audio);
     player.hidden = false;
-    dismiss.hidden = true;
-    stopButton.hidden = mute.hidden = volume.hidden = false;
+    showControls("playing");
     get("#playing-name").textContent = name;
     button.classList.add("playing");
     button.setAttribute("aria-label", `Stop ${name}`);
@@ -118,8 +142,7 @@ for (const el of document.querySelectorAll("article")) {
       if (active?.audio !== audio) return;
       disconnect();
       state.textContent = "Can’t play here. Try Copy URL in your own player.";
-      stopButton.hidden = mute.hidden = volume.hidden = true;
-      dismiss.hidden = false;
+      showControls("failed");
     };
     function waitForAudio() {
       if (active?.audio !== audio) return;
@@ -136,9 +159,28 @@ for (const el of document.querySelectorAll("article")) {
     audio.onwaiting = waitForAudio;
     waitForAudio();
     audio.src = get("code", el).textContent;
-    audio.play().catch(fail);
+    audio.play().catch((error) => {
+      if (active?.audio !== audio || error.name !== "NotAllowedError") return fail();
+      // Browsers can refuse sound after a refresh until the listener interacts with the page.
+      disconnect();
+      state.textContent = "Your browser blocked autoplay.";
+      showControls("blocked");
+    });
   };
   button.disabled = false;
+}
+
+try {
+  const saved = JSON.parse(sessionStorage.getItem("player") ?? "null");
+  if (saved) {
+    volume.value = saved.volume;
+    setVolume(saved.muted);
+    const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    if (saved.id && navigation?.type === "reload")
+      document.querySelector<HTMLElement>(`[data-id="${CSS.escape(saved.id)}"] .listen`)?.click();
+  }
+} catch {
+  /* Start with a closed player. */
 }
 
 get("#help").onclick = () => get<HTMLDialogElement>("dialog").showModal();
