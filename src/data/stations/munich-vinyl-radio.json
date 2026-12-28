@@ -1,7 +1,7 @@
 {
   "name": "Munich Vinyl Radio",
   "country": "DE",
-  "genres": ["Eclectic"],
+  "genres": ["Eclectic", "Classical", "Rock", "Pop", "Jazz", "Funk", "Soul"],
   "languages": [],
   "website": "https://munichvinylradio.de",
   "streams": [

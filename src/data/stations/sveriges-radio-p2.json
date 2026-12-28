@@ -1,7 +1,7 @@
 {
   "name": "Sveriges Radio P2",
   "country": "SE",
-  "genres": ["Classical", "Jazz"],
+  "genres": ["Classical", "Jazz", "Folk"],
   "languages": ["Swedish"],
   "website": "https://www.sverigesradio.se/kanaler/p2",
   "streams": [
@@ -18,7 +18,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-26"
+        "verified": "2026-12-28"
       },
       "status": "published",
       "container": "Ogg"

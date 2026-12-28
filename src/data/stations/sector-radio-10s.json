@@ -1,7 +1,7 @@
 {
   "name": "SECTOR Radio - 10s",
-  "network": "SECTOR Radio",
-  "genres": ["10s", "dance", "rock", "hip-hop"],
+  "network": "SECTOR",
+  "genres": ["10s", "Pop", "Dance", "Rock", "Hip-Hop"],
   "languages": ["English", "Russian"],
   "country": "RU",
   "website": "https://sectorradio.com/",
@@ -22,7 +22,8 @@
         "reference": "FLAC STREAMINFO",
         "verified": "2026-12-28"
       },
-      "status": "published"
+      "status": "published",
+      "note": "Also known as SECTOR Zed."
     }
   ]
 }
