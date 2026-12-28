@@ -471,3 +471,32 @@ test("closing the player keeps keyboard focus in the directory", async ({ page, 
   await dismiss.press("Enter");
   await expect(listen).toBeFocused();
 });
+
+test("Unmute returns to the last audible volume, also on the next page", async ({ page, baseURL }) => {
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === baseURL
+      ? route.continue()
+      : route.fulfill({ path: "tests/fixtures/silence.ogg", contentType: "audio/ogg" }),
+  );
+  const { station } = entries.filter(({ stream: s }) => s.url.startsWith("https:") && !s.redirectsToHttp)[0];
+  const play = page.getByRole("button", { name: `Play ${station.name}`, exact: true }).first();
+  const audio = page.locator("audio");
+  const level = () => audio.evaluate((el: HTMLAudioElement) => el.volume);
+  await page.goto("/");
+  await play.click();
+  await expect(page.locator("#playing-state")).toContainText("Live");
+  await page.locator("#volume").fill("0.3");
+  await expect.poll(level).toBeCloseTo(0.3);
+  await page.locator("#volume").fill("0");
+  await expect(audio).toHaveJSProperty("muted", true);
+  await page.locator("#mute").click();
+  await expect(audio).toHaveJSProperty("muted", false);
+  await expect.poll(level).toBeCloseTo(0.3);
+  await page.locator("#volume").fill("0");
+  await page.getByRole("link", { name: station.name, exact: true }).first().click();
+  await expect(page).toHaveURL(/\/stations\//);
+  await play.click();
+  await expect(audio).toHaveJSProperty("muted", true);
+  await page.locator("#mute").click();
+  await expect.poll(level).toBeCloseTo(0.3);
+});

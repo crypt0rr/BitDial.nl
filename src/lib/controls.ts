@@ -102,7 +102,7 @@ window.addEventListener("pagehide", () => {
   const id = current?.closest("article")?.dataset.id;
   const muted = mute.getAttribute("aria-pressed") === "true";
   try {
-    sessionStorage.setItem("player", JSON.stringify({ id, volume: volume.value, muted }));
+    sessionStorage.setItem("player", JSON.stringify({ id, volume: volume.value, muted, audible }));
   } catch {
     /* Resuming is optional. */
   }
@@ -118,11 +118,17 @@ function setVolume(muted: boolean) {
     active.audio.muted = muted;
   }
 }
+// Unmute returns to this level.
+let audible = "1";
 mute.onclick = () => {
-  if (volume.valueAsNumber === 0) volume.value = "1";
+  if (volume.valueAsNumber === 0) volume.value = audible;
   setVolume(!active?.audio.muted);
 };
 volume.oninput = () => setVolume(volume.valueAsNumber === 0);
+volume.onchange = () => {
+  // Stepping down to zero with the arrow keys must not leave Unmute at one percent.
+  if (volume.valueAsNumber >= 0.1) audible = volume.value;
+};
 
 for (const el of document.querySelectorAll("article")) {
   const button = el.querySelector<HTMLButtonElement>(".listen");
@@ -211,6 +217,7 @@ try {
   const saved = JSON.parse(sessionStorage.getItem("player") ?? "null");
   if (saved) {
     volume.value = saved.volume;
+    audible = saved.audible ?? audible;
     setVolume(saved.muted);
     const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
     if (saved.id && navigation?.type === "reload")
