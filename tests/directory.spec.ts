@@ -63,7 +63,12 @@ test("format evidence, verification dates and HTTP redirects match the catalog",
 });
 
 for (const width of [390, 1280]) {
-  test(`directory at ${width}px works offline from broadcasters`, async ({ page, context, baseURL }) => {
+  test(`directory at ${width}px works offline from broadcasters`, async ({
+    page,
+    context,
+    baseURL,
+    browserName,
+  }) => {
     const external: string[] = [];
     await page.route("**/*", (route) => {
       const url = route.request().url();
@@ -72,7 +77,8 @@ for (const width of [390, 1280]) {
       return route.abort();
     });
     await page.setViewportSize({ width, height: 850 });
-    await context.grantPermissions(["clipboard-write"]);
+    // Firefox and WebKit allow the write after a click and reject this permission name.
+    if (browserName === "chromium") await context.grantPermissions(["clipboard-write"]);
     await page.goto("/");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await expect(page.locator("audio,video")).toHaveCount(0);
@@ -197,7 +203,7 @@ test("live player switches streams, survives filtering and disconnects on stop",
   await page.locator("#mute").click();
   await expect(audio).toHaveJSProperty("muted", true);
   await page.locator("#volume").press("ArrowLeft");
-  await expect(audio).toHaveJSProperty("volume", 0.99);
+  await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.volume)).toBeCloseTo(0.99);
   await expect(audio).toHaveJSProperty("muted", false);
   const first = await audio.elementHandle();
   await buttons.nth(1).click();
@@ -224,7 +230,11 @@ async function serveAudio(page: Page) {
   return requests;
 }
 
-test("a refresh resumes the station, volume and mute until playback is stopped", async ({ page }) => {
+test("a refresh resumes the station, volume and mute until playback is stopped", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName === "webkit", "WebKit has no setting to allow sound after a refresh.");
   const requests = await serveAudio(page);
   await page.goto("/");
   const row = page.locator("article:has(.listen)").nth(1);
