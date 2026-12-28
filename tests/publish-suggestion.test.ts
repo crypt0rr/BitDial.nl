@@ -152,7 +152,7 @@ test("rechecks find an open PR beyond page one and preserve reviewer edits", asy
   const { data, writes } = github(t, options.event.issue.body);
   data.pulls = Array(100).fill({ number: 1, head: { ref: branch, repo: { full_name: "fork/bitdial" } } });
   data.pulls.push({ number: 789, head: { ref: branch, repo: { full_name: repo } } });
-  assert.match((await publishSuggestion(options)) ?? "", /PR #789 is already open/);
+  assert.match((await publishSuggestion(options)) ?? "", /PR #789 is already open.*close that PR.*reapply/);
   assert.deepEqual(writes, []);
 });
 

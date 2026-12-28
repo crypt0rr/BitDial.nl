@@ -102,7 +102,7 @@ Enable Issues. GitHub makes [issue templates](https://docs.github.com/en/communi
 
 The bot credits the issue opener on new suggestion PRs and commits using their GitHub username and ID-based noreply address. It skips bots and unavailable identities. Keep the repository squash merge default set to include commit details (`COMMIT_MESSAGES`) and retain the contributor’s `Co-authored-by` trailer at the end of the squash commit message. After merging, check the commit on `main` for the contributor’s profile link.
 
-If the issue changes or `main` moves during validation, review the latest suggestion and remove and reapply the label. Closed or unlabeled issues are skipped. A recheck links to any existing open suggestion PR for that issue and preserves reviewer edits. To regenerate from a revised submission, close the old PR first and reapply the label.
+If the issue changes or `main` moves during validation, the checker says so on the issue. Review the latest suggestion and remove and reapply the label. If the site checks fail, the run summary still shows the proposed edit. Closed or unlabeled issues are skipped. A recheck links to any existing open suggestion PR for that issue and preserves reviewer edits. To regenerate from a revised submission, close the old PR first and reapply the label.
 
 With `MONITOR_APP_CLIENT_ID` unset, the checker offers a downloadable patch for 14 days. A configured App with missing credentials reports an error in the workflow.
 

@@ -54,7 +54,8 @@ export async function publishSuggestion(options: {
       app,
     );
     const open = pulls.find((pr) => pr.head.repo?.full_name === repo && pr.head.ref.startsWith(prefix));
-    if (open) return `PR #${open.number} is already open for this issue. Its contents were left unchanged.`;
+    if (open)
+      return `PR #${open.number} is already open for this issue. Its contents were left unchanged. To propose the version checked here, close that PR, then remove and reapply the check-stream label.`;
     if (pulls.length < 100) break;
   }
   const latest = await api<{ sha: string }>("commits/main");
