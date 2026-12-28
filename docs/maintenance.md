@@ -62,7 +62,7 @@ Astro copies [the header rules](../public/_headers) to `dist/_headers`. [Cloudfl
 
 The browser connects directly to HTTPS broadcasters, including redirects and custom ports. CSP allows HTTPS for media only. HTTP streams and known HTTP downgrades use external players. Avoid [COEP require-corp](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Embedder-Policy) because independent stations may omit cross-origin opt-in headers. Review CSP before enabling third-party scripts, analytics or Cloudflare features that inject code.
 
-Cloudflare already redirects HTTP to HTTPS and sends [Strict-Transport-Security](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/http-strict-transport-security/) with `max-age=15552000; includeSubDomains` on the apex and www. Keep HSTS at the zone level and maintain valid TLS on all subdomains. Avoid duplicate header rules or enabling preload as part of this deployment. The www redirect is handled separately at the edge.
+Cloudflare already redirects HTTP to HTTPS and sends [Strict-Transport-Security](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/http-strict-transport-security/) with `max-age=31536000; includeSubDomains` on the apex and www. Keep HSTS at the zone level and maintain valid TLS on all subdomains. Avoid duplicate header rules or enabling preload as part of this deployment. The www redirect is handled separately at the edge.
 
 Run `npm run validate` to test the built site under Wrangler. After deployment, check the following responses for a single copy of each policy, the playlist attachment headers and the www redirect with its query intact. Astro development mode does not apply the Workers rules.
 
@@ -108,7 +108,7 @@ If the issue changes or `main` moves during validation, review the latest sugges
 
 With `MONITOR_APP_CLIENT_ID` unset, the checker offers a downloadable patch for 14 days. A configured App with missing credentials reports an error in the workflow.
 
-New stations start with unknown editorial fields. Replacements retain the stream ID, other variants and station details. The check refreshes format and redirect evidence and resets bitrate to variable. The issue's free-form details stay out of generated changes. Additional variants, restricted streams and unsupported formats need a manual decision.
+New stations take their country, genres, network, website and languages from the form. Fields left empty stay unknown. Replacements retain the stream ID, other variants and station details. The check refreshes format and redirect evidence and resets bitrate to variable. The issue's free-form details stay out of generated changes. Additional variants, restricted streams and unsupported formats need a manual decision.
 
 ## Reading the scheduled report
 
