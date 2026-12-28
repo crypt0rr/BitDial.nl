@@ -131,3 +131,15 @@ test("Clear all keeps focus out of the search box", async ({ page }) => {
   await page.locator("#chips .clear").click();
   await expect(page.locator("#filters")).toBeFocused();
 });
+
+test("search still filters when the browser refuses another address change", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    history.replaceState = () => {
+      throw new DOMException("Too many calls", "SecurityError");
+    };
+  });
+  await page.getByRole("searchbox").fill("no-results-here");
+  await expect(page.locator("#count")).toHaveText("0 streams");
+  await expect(page.locator("article:visible")).toHaveCount(0);
+});

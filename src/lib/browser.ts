@@ -53,11 +53,6 @@ function update(historyMode: "push" | "replace" | "none" = "push") {
     reset.onclick = clear;
     chips.append(reset);
   }
-  if (historyMode !== "none") {
-    const url = location.pathname + (params.size ? `?${params}` : "");
-    if (url !== location.pathname + location.search)
-      history[historyMode === "replace" ? "replaceState" : "pushState"](null, "", url);
-  }
   const words = normalize(query.value.trim()).split(/\s+/);
   let count = 0;
   for (const row of rows) {
@@ -80,6 +75,12 @@ function update(historyMode: "push" | "replace" | "none" = "push") {
   const countText = count + (count === 1 ? " stream" : " streams");
   get("#count").textContent = countText;
   apply.textContent = count ? `Show ${countText}` : "Close filters";
+  // Last, because Safari throws after 100 address changes in 10 seconds.
+  if (historyMode !== "none") {
+    const url = location.pathname + (params.size ? `?${params}` : "");
+    if (url !== location.pathname + location.search)
+      history[historyMode === "replace" ? "replaceState" : "pushState"](null, "", url);
+  }
 }
 function readURL() {
   const params = new URLSearchParams(location.search);
