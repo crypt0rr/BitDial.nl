@@ -216,11 +216,17 @@ export async function probe(
         const status = response.statusCode ?? 0;
         const { location, "content-type": type, "retry-after": retry } = response.headers;
         if ([301, 302, 303, 307, 308].includes(status) && location) {
-          target = new URL(location, target);
+          // Follow it as players do. Node decodes headers as Latin-1, so restore raw UTF-8 bytes.
+          target = new URL(
+            location.replace(/[\x80-\xff]/g, (byte) => `%${byte.charCodeAt(0).toString(16)}`),
+            target,
+          );
+          target.hash = "";
           if (target.protocol === "http:" && url.startsWith("https:")) redirectsToHttp = true;
           continue;
         }
-        const mime = type?.split(";")[0].trim().toLowerCase() ?? "";
+        // RFC 9110 §8.3 allows a missing type to be read as generic binary data.
+        const mime = (type ?? "application/octet-stream").split(";")[0].trim().toLowerCase();
 
         const outcome = classify(status, mime);
         // A stream can move to a lossy codec under the same URL. A FLAC header still takes precedence.
@@ -244,7 +250,8 @@ export async function probe(
           sample && format?.codec === "FLAC" && header
             ? await decode(response, header, format.channels, deadline)
             : undefined;
-        const reason = status === 200 || status === 206 ? plain(mime || "no media type") : `HTTP ${status}`;
+        const reason =
+          status === 200 || status === 206 ? plain((type && mime) || "no media type") : `HTTP ${status}`;
         // Honor a requested pause for a day at most. A distant date must not end the checks of a stream.
         const pause = /^\d+$/.test(retry ?? "") ? Number(retry) * 1000 : Date.parse(retry ?? "") - Date.now();
         return {

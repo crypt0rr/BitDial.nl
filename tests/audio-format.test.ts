@@ -182,6 +182,23 @@ test("generic binary responses need a valid identification header and a successf
   }
 });
 
+test("follow raw UTF-8 redirects without their fragment and inspect untyped responses", async () => {
+  const requested: string[] = [];
+  const result = await probe(expected, async (url) => {
+    requested.push(url.href);
+    const reply =
+      requested.length === 1
+        ? { statusCode: 302, headers: { location: Buffer.from("/münchen.flac#live").toString("latin1") } }
+        : { statusCode: 200, headers: {} };
+    return Object.assign(source(native), reply) as IncomingMessage;
+  });
+  assert.equal(decodeURI(requested[1]), decodeURI(new URL("/münchen.flac", expected.url).href));
+  assert.equal(result.outcome, "ok");
+  assert.equal(result.format?.codec, "FLAC");
+  const page = Object.assign(source(Buffer.from("<html>")), { statusCode: 200, headers: {} });
+  assert.equal((await probe(expected, async () => page as IncomingMessage)).reason, "no media type");
+});
+
 test("playback advisories are separate from format counts and proposal evidence", () => {
   const rows = ["downgrade", "restored", "stable", "plain", "unavailable"].map((id) => ({
     ...expected,
