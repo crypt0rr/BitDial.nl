@@ -13,6 +13,7 @@ import {
   probe,
   type Result,
   requestMetadata,
+  resultSchema,
   scan,
 } from "../scripts/monitor.ts";
 
@@ -103,6 +104,29 @@ test("an unrequested protocol switch fails one stream, not the scan", { timeout:
     results.map((r) => r.outcome),
     ["error"],
   );
+});
+test("a failed check keeps a short cause that is safe to publish", async () => {
+  for (const [statusCode, type, outcome, reason] of [
+    [503, "", "error", "HTTP 503"],
+    [451, "", "denied", "HTTP 451"],
+    [404, "", "404", undefined],
+    [200, "", "unexpected", "no media type"],
+    [200, "text/`@someone`\u00e9<b>", "unexpected", "text/__someone___b_"],
+    [200, "a".repeat(500), "unexpected", "a".repeat(50)],
+  ] as const) {
+    const response = Object.assign(Readable.from([]), { statusCode, headers: { "content-type": type } });
+    const result = resultSchema.parse(await probe(s, async () => response as unknown as IncomingMessage));
+    assert.deepEqual([result.outcome, result.reason], [outcome, reason]);
+  }
+  for (const [error, reason] of [
+    [Object.assign(new Error("getaddrinfo"), { code: "ENOTFOUND" }), "ENOTFOUND"],
+    [new Error("Non-public address"), "Non-public address"],
+    [new Error("<script>"), "_script_"],
+    [new Error(""), "unknown"],
+  ] as const) {
+    const result = resultSchema.parse(await probe(s, () => Promise.reject(error)));
+    assert.deepEqual([result.outcome, result.reason], ["error", reason]);
+  }
 });
 test("a server can postpone checks for a day at most", async () => {
   const day = 86400000;

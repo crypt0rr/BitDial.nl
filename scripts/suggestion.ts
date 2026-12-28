@@ -5,7 +5,7 @@ import { z } from "zod";
 import { presets, published, type Station, stationSchema, streamSchema } from "../src/lib/catalog.ts";
 import { audioFailure, measurements } from "./audio-signal.ts";
 import { folder, readStations } from "./catalog.ts";
-import { checkSuggestion, type Result, resultSchema } from "./monitor.ts";
+import { checkSuggestion, explain, type Result, resultSchema } from "./monitor.ts";
 
 const observationSchema = resultSchema
   .pick({ format: true, audio: true, redirectsToHttp: true })
@@ -76,7 +76,9 @@ function stationLabel(name: string) {
 
 type Check = (
   target: Pick<Result, "id" | "url">,
-) => Promise<Pick<Result, "outcome" | "format" | "audio" | "redirectsToHttp"> & { verified?: string }>;
+) => Promise<
+  Pick<Result, "outcome" | "reason" | "format" | "audio" | "redirectsToHttp"> & { verified?: string }
+>;
 export async function suggest(
   body: string,
   files = readStations(),
@@ -180,24 +182,25 @@ export async function suggest(
   }
   const {
     outcome,
+    reason,
     audio,
     format,
     redirectsToHttp,
     verified = new Date().toISOString().slice(0, 10),
   } = await check({ id, url });
   if (audioFailure(outcome)) {
-    const reason = {
+    const fault = {
       silent: "The stream contained at least 18 continuous seconds below −60 dBFS in a 20-second sample.",
       stalled: "The stream stopped before 20 seconds of audio could be decoded.",
       undecodable: "The stream returned a FLAC header but its audio could not be decoded.",
     }[outcome];
     return {
-      message: `**Audio check needs review.** ${reason} No PR was opened. Please test the direct URL in your player and ask a maintainer to reapply \`check-stream\` when audio is available.`,
+      message: `**Audio check needs review.** ${fault} No PR was opened. Please test the direct URL in your player and ask a maintainer to reapply \`check-stream\` when audio is available.`,
     };
   }
   if (outcome !== "ok")
     return {
-      message: `The stream check returned **${outcome}**. Please check the direct stream URL and mention any access restrictions.`,
+      message: `The stream check returned **${explain({ outcome, reason })}**. Please check the direct stream URL and mention any access restrictions.`,
     };
   if (format?.codec !== "FLAC")
     return {

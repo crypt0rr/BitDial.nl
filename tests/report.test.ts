@@ -291,6 +291,18 @@ test("a restriction retires an otherwise eligible archive PR", async (t) => {
   assert.equal(h.branches.size, 0);
 });
 
+test("the report says why a stream could not be checked", async (t) => {
+  const h = setup(t, []);
+  await h.publish(
+    readings().map((r) => {
+      if (r.id === a.id) return { id: r.id, url: r.url, outcome: "error", reason: "CERT_HAS_EXPIRED" };
+      return r.id === b.id ? { id: r.id, url: r.url, outcome: "ok", reason: "audio/ogg" } : r;
+    }),
+  );
+  assert(h.issue.body.includes(`${a.id} · error (\`CERT_HAS_EXPIRED\`) · 1 check since`));
+  assert(h.issue.body.includes(`metadata for ${b.id} (\`audio/ogg\`).`));
+});
+
 test("the report shows how long a server postpones the next check", async (t) => {
   const h = setup(t, []);
   const retryAt = start + 48 * hour;

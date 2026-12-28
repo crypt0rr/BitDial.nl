@@ -9,6 +9,7 @@ import { createStationPull, type Pull, repository } from "./github.ts";
 import {
   advance,
   eligible,
+  explain,
   formatReport,
   type History,
   historySchema,
@@ -108,7 +109,7 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
         ? ` · server asked to wait until ${new Date(f.retryAt).toISOString()}`
         : "";
     lines.push(
-      `- **${action}** · ${f.id} · ${f.outcome} · ${f.count} ${f.count === 1 ? "check" : "checks"} since ${new Date(f.first).toISOString()}${pause}`,
+      `- **${action}** · ${f.id} · ${explain(f)} · ${f.count} ${f.count === 1 ? "check" : "checks"} since ${new Date(f.first).toISOString()}${pause}`,
     );
   }
   if (!state.failures.length && next)

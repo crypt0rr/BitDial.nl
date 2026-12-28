@@ -23,12 +23,24 @@ export const resultSchema = z.strictObject({
   id: z.string(),
   url: z.string(),
   outcome,
+  // An HTTP status, media type or error code. Shown to people, never used for decisions.
+  reason: z
+    .string()
+    .regex(/^[\w./+ -]{1,50}$/)
+    .optional(),
   redirectsToHttp: z.literal(true).optional(),
   retryAt: z.int().optional(),
   format: formatSchema.optional(),
   audio: levelsSchema.optional(),
 });
 export type Result = z.infer<typeof resultSchema>;
+export const explain = ({ outcome, reason }: Pick<Result, "outcome" | "reason">) =>
+  reason ? `${outcome} (\`${reason}\`)` : outcome;
+// Broadcasters control some of these values. Keep a few plain characters only.
+const plain = (value: unknown) =>
+  String(value)
+    .replace(/[^\w./+ -]/g, "_")
+    .slice(0, 50) || "unknown";
 export const scanSchema = z.strictObject({
   run: z.string().min(1),
   observedAt: z.int().positive().max(8640000000000000),
@@ -204,12 +216,14 @@ export async function probe(
           sample && format?.codec === "FLAC" && header
             ? await decode(response, header, format.channels, deadline)
             : undefined;
+        const reason = status === 200 || status === 206 ? plain(mime || "no media type") : `HTTP ${status}`;
         // Honor a requested pause for a day at most. A distant date must not end the checks of a stream.
         const pause = /^\d+$/.test(retry ?? "") ? Number(retry) * 1000 : Date.parse(retry ?? "") - Date.now();
         return {
           id,
           url,
           outcome: format ? "ok" : outcome,
+          ...(format || status === 404 || status === 410 ? {} : { reason }),
           ...measured,
           ...(redirectsToHttp ? { redirectsToHttp } : {}),
           ...(format ? { format } : {}),
@@ -220,12 +234,13 @@ export async function probe(
       }
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).syscall === "spawn ffmpeg") throw error;
-    return { id, url, outcome: "error" };
+    const { code, message, syscall } = error as NodeJS.ErrnoException;
+    if (syscall === "spawn ffmpeg") throw error;
+    return { id, url, outcome: "error", reason: deadline.aborted ? "timeout" : plain(code ?? message) };
   } finally {
     clearTimeout(timer);
   }
-  return { id, url, outcome: "unexpected" };
+  return { id, url, outcome: "unexpected", reason: "redirect" };
 }
 
 export const sampleStream = (s: Pick<Stream, "id" | "url">) => probe(s, requestMetadata, true);
@@ -233,7 +248,7 @@ export const sampleStream = (s: Pick<Stream, "id" | "url">) => probe(s, requestM
 function confirm(first: Result, second: Result): Result {
   // Different audio faults are inconclusive. Never escalate one sample alone.
   return audioFailure(second.outcome) && second.outcome !== first.outcome
-    ? { ...second, outcome: "error" }
+    ? { ...second, outcome: "error", reason: `${first.outcome} then ${second.outcome}` }
     : second;
 }
 export async function checkSuggestion(
@@ -308,8 +323,9 @@ export function signalReport(results: Result[]) {
     "",
     "| Stream | Result | RMS (dBFS) | Peak (dBFS) | Longest silence (s) |",
     "| --- | --- | ---: | ---: | ---: |",
-    ...results.map(({ id, outcome, audio }) => {
-      const status = outcome === "ok" ? (audio ? "Detected" : "Unverified") : outcome;
+    ...results.map((result) => {
+      const { id, outcome, audio } = result;
+      const status = outcome === "ok" ? (audio ? "Detected" : "Unverified") : explain(result);
       return `| ${id} | ${status} | ${audio ? `${level(audio.rms)} | ${level(audio.peak)} | ${(audio.silenceMs / 1000).toFixed(3)}` : "— | — | —"} |`;
     }),
   ].join("\n");
@@ -333,7 +349,7 @@ export function formatReport(streams: Stream[], results: Result[]) {
       playback.push(`- **${stream.id}** · ${change}`);
     }
     if (!result.format) {
-      unknown.push(stream.id);
+      unknown.push(result.reason ? `${stream.id} (\`${result.reason}\`)` : stream.id);
       continue;
     }
     const changes = differences(stream, result.format);
