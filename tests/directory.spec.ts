@@ -341,6 +341,41 @@ test("a slow start keeps connecting before the player gives up", async ({ page, 
   await expect(page.locator("audio")).toHaveCount(0);
 });
 
+test("the player notices a silent stream and a pause from outside the page", async ({ page, baseURL }) => {
+  let answer = true;
+  await page.route("**/*", (route) => {
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+    if (answer) return route.fulfill({ path: "tests/fixtures/silence.flac", contentType: "audio/flac" });
+  });
+  await page.goto("/");
+  await page.locator(".listen").first().click();
+  const state = page.locator("#playing-state");
+  const audio = page.locator("#player audio");
+  await expect(state).toContainText("Live");
+  // Firefox leaves a silent stream "playing" and sends no waiting event. A zero rate behaves the same way here.
+  await audio.evaluate((el: HTMLAudioElement) => {
+    el.playbackRate = 0;
+  });
+  await expect(state).toHaveText("Buffering…");
+  await audio.evaluate((el: HTMLAudioElement) => {
+    el.playbackRate = 1;
+  });
+  await expect(state).toContainText("Live");
+  // Media keys and lock screens pause the element directly.
+  await audio.evaluate((el: HTMLAudioElement) => el.pause());
+  await expect(state).toHaveText("Paused");
+  await audio.evaluate((el: HTMLAudioElement) => el.play());
+  await expect(state).toContainText("Live");
+  // The pause can also arrive while the next stream still connects.
+  answer = false;
+  await page.locator(".listen").nth(1).click();
+  await expect(state).toHaveText("Connecting…");
+  await audio.evaluate((el: HTMLAudioElement) => el.pause());
+  await expect(state).toHaveText("Paused");
+  await page.waitForTimeout(300);
+  await expect(state).toHaveText("Paused");
+});
+
 test("search and sort wait for the URL state and handlers before accepting input", async ({ page }) => {
   const gate = Promise.withResolvers<void>();
   await page.route("**/_astro/*.js", async (route) => {

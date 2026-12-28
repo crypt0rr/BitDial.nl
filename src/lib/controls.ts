@@ -144,8 +144,10 @@ for (const el of document.querySelectorAll("article")) {
       state.textContent = "Can’t play here. Try Copy URL in your own player.";
       showControls("failed");
     };
+    let waitingAt = 0;
     function waitForAudio() {
       if (active?.audio !== audio) return;
+      waitingAt = audio.currentTime;
       window.clearTimeout(bufferingTimer);
       state.textContent = audio.currentTime ? "Buffering…" : "Connecting…";
       bufferingTimer = window.setTimeout(() => {
@@ -156,15 +158,34 @@ for (const el of document.querySelectorAll("article")) {
       }, 20000);
     }
     audio.onerror = audio.onended = fail;
-    audio.onplaying = () => {
-      if (active?.audio !== audio) return;
+    const live = () => {
+      if (active?.audio !== audio || audio.paused) return;
       window.clearTimeout(bufferingTimer);
-      state.textContent = `Live · ${el.dataset.depth} / ${el.dataset.rate}`;
+      // Firefox sends no waiting event when a live stream goes silent. Check that the position keeps moving.
+      const position = audio.currentTime;
+      bufferingTimer = window.setTimeout(() => {
+        if (audio.currentTime > position + 1) live();
+        else waitForAudio();
+      }, 3000);
+      const label = `Live · ${el.dataset.depth} / ${el.dataset.rate}`;
+      if (state.textContent !== label) state.textContent = label;
+    };
+    audio.onplaying = live;
+    audio.ontimeupdate = () => {
+      if (audio.currentTime > waitingAt + 0.25) live();
     };
     audio.onwaiting = waitForAudio;
+    // Media keys, headsets and lock screens pause the element without using the page.
+    audio.onpause = () => {
+      if (active?.audio !== audio || audio.ended) return;
+      window.clearTimeout(bufferingTimer);
+      state.textContent = "Paused";
+    };
     waitForAudio();
     audio.src = get("code", el).textContent;
     audio.play().catch((error) => {
+      // A pause from outside the page while the stream still connects also ends up here.
+      if (error.name === "AbortError") return;
       if (active?.audio !== audio || error.name !== "NotAllowedError") return fail();
       // Browsers can refuse sound after a refresh until the listener interacts with the page.
       disconnect();
