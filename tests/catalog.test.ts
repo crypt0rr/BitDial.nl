@@ -46,6 +46,29 @@ test("reject duplicates and hide archived variants", () => {
   });
   assert.deepEqual(published([archived]), []);
 });
+test("one genre, language or network cannot appear under two spellings", () => {
+  const other = { ...stream, id: "other", url: "https://radio.example.org/other" };
+  const both = (first: object, second: object) => () =>
+    published([
+      { ...station, genres: [], languages: [], network: undefined, streams: [stream], ...first },
+      {
+        ...station,
+        genres: [],
+        languages: [],
+        network: undefined,
+        name: "Other",
+        streams: [other],
+        ...second,
+      },
+    ]);
+  assert.throws(both({ genres: ["Hip-Hop"] }, { genres: ["hip hop"] }), /genres: Hip-Hop or hip hop/);
+  assert.throws(both({ genres: ["Drum & Bass"] }, { genres: ["Drum and Bass"] }), /one spelling/);
+  assert.throws(
+    both({ network: "RadioTEDU" }, { network: "Radio Tedu" }),
+    /network: RadioTEDU or Radio Tedu/,
+  );
+  assert.equal(both({ genres: ["Rock"], network: "Jazz" }, { genres: ["Hard Rock", "JAZZ"] })().length, 2);
+});
 test("import distribution and exact preset boundaries", () => {
   const sample = (
     [

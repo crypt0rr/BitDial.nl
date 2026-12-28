@@ -1,6 +1,7 @@
 import regions from "flag-icons/country.json" with { type: "json" };
 import ipaddr from "ipaddr.js";
 import { z } from "zod";
+import { tagKey } from "./text.ts";
 
 export function publicIP(address: string) {
   return ipaddr.isValid(address) && ipaddr.parse(address).range() === "unicast";
@@ -97,11 +98,20 @@ export type Entry = { station: Station; stream: Stream };
 /** The name in a note such as "Also known as SECTOR Nota." Other notes hold remarks and old figures. */
 export const otherName = (note = "") => note.match(/^Also known as (.+)\.$/)?.[1] ?? "";
 
-export function published(stations: Station[]): Entry[] {
+export function published(stations: Station[], validate = true): Entry[] {
   const ids = new Set<string>(),
-    urls = new Set<string>();
+    urls = new Set<string>(),
+    spellings = new Map<string, string>();
   const entries: Entry[] = [];
   for (const station of stations) {
+    // Filters, artwork colors and related stations compare exact text.
+    for (const field of ["genres", "languages", "network"] as const)
+      for (const tag of [station[field] ?? []].flat()) {
+        const key = `${field} ${tagKey(tag)}`;
+        const known = spellings.get(key) ?? tag;
+        if (validate && known !== tag) throw new Error(`Use one spelling in ${field}: ${known} or ${tag}`);
+        spellings.set(key, tag);
+      }
     for (const stream of station.streams) {
       if (ids.has(stream.id)) throw new Error(`Duplicate stream ID: ${stream.id}`);
       ids.add(stream.id);

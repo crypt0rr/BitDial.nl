@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 import { presets, published, type Station, stationSchema, streamSchema } from "../src/lib/catalog.ts";
-import { letters } from "../src/lib/text.ts";
+import { letters, tagKey } from "../src/lib/text.ts";
 import { audioFailure, measurements } from "./audio-signal.ts";
 import { folder, readStations } from "./catalog.ts";
 import { checkSuggestion, explain, type Result, resultSchema } from "./monitor.ts";
@@ -52,14 +52,15 @@ function readForm(body: string) {
   if (name && url) return { name, url, replaces, country, genres, network, website, languages };
 }
 
-// Ignore case, spaces and punctuation, so "hip hop" matches Hip-Hop.
-const plain = (value: string) => value.toLowerCase().replace(/[\s\p{P}]/gu, "") || value;
+// Validation accepts one spelling, so reuse the one in the catalog.
+const spelling = (tag: string, known: string[]) =>
+  known.find((other) => tagKey(other) === tagKey(tag)) ?? tag;
 
-function tags(spellings: Map<string, string>, value = "") {
+function tags(value = "", known: string[] = []) {
   const unique = new Map<string, string>();
   for (const item of value.split(",")) {
     const tag = item.trim();
-    if (tag && !unique.has(plain(tag))) unique.set(plain(tag), spellings.get(plain(tag)) ?? tag);
+    if (tag && !unique.has(tagKey(tag))) unique.set(tagKey(tag), spelling(tag, known));
   }
   return [...unique.values()];
 }
@@ -176,18 +177,13 @@ export async function suggest(
   }
 
   const { country, genres, languages, website, network } = replaces ? {} : input;
-  // Filters and related stations compare exact text, so reuse the catalog's spelling.
-  const spellings = new Map(
-    stations
-      .flatMap((s) => [...s.genres, ...s.languages, s.network ?? ""])
-      .map((text) => [plain(text), text]),
-  );
+  const known = (field: "genres" | "languages" | "network") => stations.flatMap((s) => s[field] ?? []);
   const metadata = metadataSchema.safeParse({
     country: country?.toUpperCase() || null,
-    genres: tags(spellings, genres),
-    languages: tags(spellings, languages),
+    genres: tags(genres, known("genres")),
+    languages: tags(languages, known("languages")),
     website: website || null,
-    ...(network && { network: spellings.get(plain(network)) ?? network }),
+    ...(network && { network: spelling(network, known("network")) }),
   });
   if (!metadata.success) {
     const field = metadata.error.issues[0].path[0];

@@ -34,8 +34,9 @@ function repository(t: TestContext, record: object) {
 }
 
 test("a base written for another schema can be summarized while the current catalog stays strict", (t) => {
-  // A field that this revision does not know, as in the revert of a schema change.
-  const { cwd, summary } = repository(t, { ...station, city: "Arnhem" });
+  // A field and spellings that this revision refuses, as in the revert of a schema change.
+  const genres = ["Hip-Hop", "hip hop"];
+  const { cwd, summary } = repository(t, { ...station, genres, city: "Arnhem" });
   assert.throws(summary, /Unrecognized key/);
   writeFileSync(join(cwd, file("old-name")), JSON.stringify(station));
   assert.match(summary(), new RegExp(`All lossless · 1 → 1[^]*- Changed · ${stream.id}\\n`));

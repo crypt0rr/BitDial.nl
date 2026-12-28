@@ -13,3 +13,6 @@ export const letters = (value: string) =>
 
 /** Text for searching and comparing, so that every apostrophe, hyphen and "&" matches how people type it. */
 export const fold = (value: string) => letters(value).replaceAll("&", "and").replace(/\p{P}/gu, "");
+
+/** Equal for two spellings of one tag, such as "hip hop" and "Hip-Hop". */
+export const tagKey = (tag: string) => fold(tag).replace(/\s/g, "") || tag;

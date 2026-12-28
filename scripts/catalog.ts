@@ -19,5 +19,5 @@ export function readStations(root = ".", validate = true) {
 }
 export function readCatalog(root = ".", validate = true) {
   const files = readStations(root, validate);
-  return published([...files.keys()]).map((e) => ({ ...e, path: files.get(e.station) as string }));
+  return published([...files.keys()], validate).map((e) => ({ ...e, path: files.get(e.station) as string }));
 }
