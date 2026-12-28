@@ -1,0 +1,27 @@
+{
+  "name": "Radio 90 FM",
+  "genres": ["Techno", "Remember"],
+  "languages": ["Spanish"],
+  "country": "ES",
+  "website": "https://www.radio90.fm",
+  "streams": [
+    {
+      "id": "radio-90-fm-flac",
+      "url": "https://stream90.es/listen/flac/radio",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
