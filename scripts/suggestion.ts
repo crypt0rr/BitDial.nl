@@ -235,8 +235,7 @@ export async function suggest(
   }
   if (outcome === "unexpected")
     return {
-      message:
-        "The address did not return audio. A web page or a playlist file such as M3U or PLS cannot be listed. Open it and submit the stream address it points to.",
+      message: `The address did not return audio${reason ? ` (\`${reason}\`)` : ""}. A web page or a playlist file such as M3U or PLS cannot be listed. Open it and submit the stream address it points to.`,
     };
   if (outcome !== "ok")
     return {
