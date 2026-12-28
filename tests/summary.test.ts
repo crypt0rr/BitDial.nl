@@ -11,7 +11,7 @@ const station = { ...first, streams: [stream] };
 const file = (name: string) => join(folder, `${name}.json`);
 
 // Commit one station as the base of a change, then summarize the edited folder against it.
-function repository(t: TestContext, record: object) {
+function repository(t: TestContext, record: object, twin?: object) {
   const cwd = mkdtempSync(join(tmpdir(), "bitdial-summary-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const run = (command: string, args: string[]) =>
@@ -26,6 +26,7 @@ function repository(t: TestContext, record: object) {
   ];
   mkdirSync(join(cwd, folder), { recursive: true });
   writeFileSync(join(cwd, file("old-name")), JSON.stringify(record));
+  if (twin) writeFileSync(join(cwd, file("twin")), JSON.stringify(twin));
   run("git", ["init", "--quiet"]);
   run("git", ["add", "."]);
   run("git", [...identity, "commit", "--quiet", "--message=base"]);
@@ -40,6 +41,14 @@ test("a base written for another schema can be summarized while the current cata
   assert.throws(summary, /Unrecognized key/);
   writeFileSync(join(cwd, file("old-name")), JSON.stringify(station));
   assert.match(summary(), new RegExp(`All lossless · 1 → 1[^]*- Changed · ${stream.id}\\n`));
+});
+
+test("a base with two stations of one name can be summarized", (t) => {
+  const twin = { ...station, streams: [{ ...stream, id: "twin", url: "https://radio.example.org/twin" }] };
+  const { cwd, summary } = repository(t, station, twin);
+  assert.throws(summary, /Two stations are called/);
+  writeFileSync(join(cwd, file("twin")), JSON.stringify({ ...twin, name: "Another name" }));
+  assert.match(summary(), /All lossless · 2 → 2.*- Changed · twin\n$/s);
 });
 
 test("the summary shows a page address that changes with a renamed file", (t) => {

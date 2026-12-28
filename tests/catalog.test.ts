@@ -40,6 +40,12 @@ test("reject duplicates and hide archived variants", () => {
     () => published([station, { ...station, streams: [{ ...stream, id: "other" }] }]),
     /Duplicate stream URL/,
   );
+  const other = { ...stream, id: "other", url: "https://radio.example.org/other" };
+  assert.throws(
+    () => published([station, { ...station, streams: [other] }]),
+    /Two stations are called .+ Add a city/,
+  );
+  assert.equal(published([{ ...station, streams: [stream, other] }]).length, 2);
   const archived = stationSchema.parse({
     ...station,
     streams: [{ ...stream, status: "archived", archive: { date: "2026-12-01", reason: "gone" } }],

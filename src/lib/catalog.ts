@@ -101,6 +101,7 @@ export const otherName = (note = "") => note.match(/^Also known as (.+)\.$/)?.[1
 export function published(stations: Station[], validate = true): Entry[] {
   const ids = new Set<string>(),
     urls = new Set<string>(),
+    names = new Map<string, Station>(),
     spellings = new Map<string, string>();
   const entries: Entry[] = [];
   for (const station of stations) {
@@ -119,6 +120,11 @@ export function published(stations: Station[], validate = true): Entry[] {
       const canonical = new URL(stream.url).href;
       if (urls.has(canonical)) throw new Error(`Duplicate stream URL: ${stream.url}`);
       urls.add(canonical);
+      // Page titles must differ. Several streams of one station share a page.
+      const name = station.name.toLowerCase();
+      if (validate && (names.get(name) ?? station) !== station)
+        throw new Error(`Two stations are called ${station.name}. Add a city, country or channel name.`);
+      names.set(name, station);
       entries.push({ station, stream });
     }
   }
