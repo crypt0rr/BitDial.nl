@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { deflateSync, inflateSync } from "node:zlib";
 import { presets, type Stream } from "../src/lib/catalog.ts";
@@ -17,6 +16,7 @@ import {
   scanSchema,
   signalReport,
 } from "./monitor.ts";
+import { stationEdit } from "./suggestion.ts";
 
 // GitHub refuses an issue above 65,536 characters. Shorten the list for people and never the state.
 export function issueBody(text: string, state: History) {
@@ -263,14 +263,11 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
       const record = JSON.parse(readFileSync(entry.path, "utf8"));
       const target = record.streams.find((s: Stream) => s.id === variant.id);
       Object.assign(target, variant);
-      const json = execFileSync("node_modules/.bin/biome", ["format", `--stdin-file-path=${entry.path}`], {
-        input: JSON.stringify(record),
-      });
       const pr = await createStationPull(api, app, {
         base: sha,
         branch: `${branch}-${attempt}`,
         path: entry.path,
-        json,
+        json: stationEdit(entry.path, record).json,
         title: message,
         body: `${body}\n\n${owner} Please review.`,
       });

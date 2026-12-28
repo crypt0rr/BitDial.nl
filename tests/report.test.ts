@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 import { readCatalog } from "../scripts/catalog.ts";
+import { type Change, trackChanges } from "../scripts/format-changes.ts";
 import type { Pull } from "../scripts/github.ts";
 import { advance, type History, type Result } from "../scripts/monitor.ts";
 import { issueBody, readState, report } from "../scripts/report.ts";
@@ -54,6 +56,7 @@ function setup(t: TestContext, ids = [a.id]) {
   const alerts: { number: number; title: string; body: string }[] = [];
   const comments: string[] = [];
   const pulls: Pull[] = [];
+  const files = new Map<string, string>();
   const calls: string[] = [];
   const branches = new Set<string>();
   const fail = new Map<string, number>();
@@ -91,7 +94,10 @@ function setup(t: TestContext, ids = [a.id]) {
       branches.add(data.ref);
       return Response.json({});
     }
-    if (op.startsWith("PUT contents/")) return Response.json({});
+    if (op.startsWith("PUT contents/")) {
+      files.set(path.slice("contents/".length), Buffer.from(data.content, "base64").toString());
+      return Response.json({});
+    }
     if (op === "POST pulls") {
       const pr = {
         number: 100 + pulls.length,
@@ -120,6 +126,7 @@ function setup(t: TestContext, ids = [a.id]) {
     comments,
     branches,
     pulls,
+    files,
     issue,
     state: () => state,
     publish: (results = readings(ids), observedAt = start + Number(env.GITHUB_RUN_ID) * 6 * hour) =>
@@ -576,4 +583,76 @@ test("the tracking issue stays within GitHub's limit when a large catalog fails"
   assert.deepEqual(readState(body), state);
   // A small state stays readable for an older version after a revert.
   assert.match(issueBody("All good", { lastRun: "1", failures: [] }), /^All good\n\n<!-- state:eyJ/);
+});
+
+test("an archive PR changes only the status of the missing stream", async (t) => {
+  const h = setup(t);
+  await h.publish();
+  const entry = readCatalog().find((e) => e.stream.id === a.id);
+  assert.ok(entry);
+  const before = readFileSync(entry.path, "utf8");
+  const after = h.files.get(entry.path) ?? "";
+  const lines = after.split("\n");
+  const removed = before.split("\n").filter((line) => !lines.includes(line));
+  // The status line changes, and the line before the new field can gain a comma.
+  assert(removed.length <= 2, `Unrelated lines changed:\n${removed.join("\n")}`);
+  const { streams: variants, ...station } = JSON.parse(before);
+  const archive = { date: "2026-02-02", reason: "Repeated HTTP 404" };
+  assert.deepEqual(JSON.parse(after), {
+    ...station,
+    streams: variants.map((s: typeof a) => (s.id === a.id ? { ...s, status: "archived", archive } : s)),
+  });
+  assert.match(h.pulls[0].body ?? "", /5 consecutive 404\/410 results since 2026-02-01.*Lossless-Radio/s);
+});
+
+test("a week of equal readings opens one format PR, which a close or a recovery retires", async (t) => {
+  const h = setup(t, []);
+  h.env.ARCHIVE_PROPOSALS = "false";
+  h.env.FORMAT_PROPOSALS = "true";
+  const entry = readCatalog().find((e) => e.stream.codec === "FLAC");
+  assert.ok(entry);
+  const { id, bitDepth } = entry.stream;
+  const format = {
+    codec: "FLAC",
+    container: "Ogg",
+    sampleRate: 44100,
+    bitDepth: bitDepth === 16 ? 24 : 16,
+    channels: 2,
+  } as const;
+  const results = readings().map((r) => (r.id === id ? { ...r, format } : r));
+  let changes: Change[] = [];
+  for (let i = 0; i < 28; i++) changes = trackChanges(changes, start + i * 6 * hour, streams, results);
+  h.issue.body = issueBody("", { lastRun: "27", failures: [], changes });
+  const publish = (run: number, found = results) => {
+    h.env.GITHUB_RUN_ID = String(run);
+    return h.publish(found);
+  };
+  await publish(28);
+  assert.equal(h.pulls[0].head.ref, `bitdial-format/${id}/${start}/28-1`);
+  assert.match(
+    h.pulls[0].body ?? "",
+    /bit depth .* bits.*29 consistent .* 2026-02-01.* 2026-02-08.*Lossless-Radio, 24-bit-Radio/s,
+  );
+  const proposed = JSON.parse(h.files.get(entry.path) ?? "").streams.find((s: typeof a) => s.id === id);
+  const source = { kind: "measured", reference: "FLAC STREAMINFO", verified: "2026-02-08" };
+  assert.deepEqual(proposed, { ...entry.stream, ...format, source });
+  await publish(29);
+  assert.equal(h.pulls.length, 1);
+  // The owner closes the PR. It must not come back.
+  const [closed] = h.pulls.splice(0);
+  await publish(30);
+  assert.equal(h.pulls.length, 0);
+  // After a recovery the monitor closes its own PR and nothing else.
+  h.pulls.push(
+    closed,
+    { ...closed, number: 201, head: { ...closed.head, repo: { full_name: "other/fork" } } },
+    { ...closed, number: 202, head: { ...closed.head, ref: "renovate/routine-updates" } },
+    { ...closed, number: 203, body: null },
+  );
+  await publish(31, readings());
+  assert.deepEqual(
+    h.pulls.map((p) => p.number),
+    [201, 202, 203],
+  );
+  assert.deepEqual(h.state().changes, []);
 });
