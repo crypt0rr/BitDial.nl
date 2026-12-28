@@ -108,6 +108,9 @@ export async function suggest(
       message:
         "Please provide a permanent public HTTP or HTTPS stream URL without credentials, private keys or tokens.",
     };
+  // HTML, such as a comment, can hide the real URL or a replacement from whoever reviews the rendered issue.
+  if (Object.values(input).some((value) => value?.includes("<")))
+    return { message: "Please leave the < sign out of the form. It can hide other parts of the issue." };
   const address = new URL(url);
 
   const stations = [...files.keys()];

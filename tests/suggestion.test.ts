@@ -275,6 +275,10 @@ test("unsafe, duplicate and ambiguous suggestions cannot trigger a request", asy
     form("New", `${url}\n### Stream URL\n\nhttp://unsafe.example.org`),
     form("New", `${url}\npath=other`),
     form("..."),
+    form("<!-- New"),
+    form("> <!-- New"),
+    form("New <details>"),
+    form("New", `${url}<details>`),
   ]) {
     const result = await suggest(body, catalog, async () => assert.fail("unexpected network request"));
     assert.equal(result.path, undefined);
