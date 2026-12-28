@@ -26,9 +26,17 @@ export type Pull = {
 export async function createStationPull(
   api: ReturnType<typeof repository>,
   app: string,
-  change: { base: string; branch: string; path: string; json: Buffer; title: string; body: string },
+  change: {
+    base: string;
+    branch: string;
+    path: string;
+    json: Buffer;
+    title: string;
+    body: string;
+    coAuthor?: string;
+  },
 ) {
-  const { base, branch, path, json, title, body } = change;
+  const { base, branch, path, json, title, body, coAuthor } = change;
   if (
     !/^bitdial-(archive|format|suggestion)\/[a-z0-9/-]+$/.test(branch) ||
     !/^src\/data\/stations\/[a-z0-9]+(-[a-z0-9]+)*\.json$/.test(path)
@@ -37,12 +45,8 @@ export async function createStationPull(
   const sha = existsSync(path)
     ? execFileSync("git", ["hash-object", "--", path], { encoding: "utf8" }).trim()
     : undefined;
+  const message = coAuthor ? `${title}\n\nCo-authored-by: ${coAuthor}` : title;
   await api("git/refs", "POST", { ref: `refs/heads/${branch}`, sha: base }, app);
-  await api(
-    `contents/${path}`,
-    "PUT",
-    { branch, message: title, sha, content: json.toString("base64") },
-    app,
-  );
+  await api(`contents/${path}`, "PUT", { branch, message, sha, content: json.toString("base64") }, app);
   return api<Pull>("pulls", "POST", { head: branch, base: "main", title, body }, app);
 }
