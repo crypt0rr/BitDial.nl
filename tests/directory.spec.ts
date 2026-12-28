@@ -1,11 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { readCatalog } from "../scripts/catalog.ts";
 import { presets } from "../src/lib/catalog.ts";
+import { cover } from "../src/lib/cover.ts";
 
 const entries = readCatalog();
 test("each published row and every downloadable M3U agree with Git", async ({ page, request }) => {
   await page.goto("/");
   expect(await page.locator("article code").allTextContents()).toEqual(entries.map((e) => e.stream.url));
+  const covers = page.locator("article .cover");
+  expect(await covers.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.color))).toEqual(
+    entries.map((e) => String(cover(e.station).color)),
+  );
+  await expect(covers.locator("svg.lucide")).toHaveCount(entries.length);
   const files = new Map(presets.map((p) => [p.file, entries.filter((e) => p.matches(e.stream))]));
   for (const e of entries) files.set(e.stream.id, [e]);
   const links = await page

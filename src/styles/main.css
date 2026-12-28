@@ -488,34 +488,34 @@ h2 {
   overflow: hidden;
   color: white;
 }
-.cover[data-design="0"] {
+.cover[data-color="0"] {
   background: linear-gradient(135deg, #21365a, #1a75bc);
 }
-.cover[data-design="1"] {
+.cover[data-color="1"] {
   background: linear-gradient(135deg, #2a134b, #8336da);
 }
-.cover[data-design="2"] {
+.cover[data-color="2"] {
   background: linear-gradient(135deg, #9a2c01, #fd8c26);
 }
-.cover[data-design="3"] {
+.cover[data-color="3"] {
   background: linear-gradient(135deg, #ad2059, #f75883);
 }
-.cover[data-design="4"] {
+.cover[data-color="4"] {
   background: linear-gradient(135deg, #153a41, #19b5a1);
 }
-.cover[data-design="5"] {
+.cover[data-color="5"] {
   background: linear-gradient(135deg, #26215b, #6050fc);
 }
-.cover[data-design="6"] {
+.cover[data-color="6"] {
   background: linear-gradient(135deg, #2e1b4e, #ff6854);
 }
-.cover[data-design="7"] {
+.cover[data-color="7"] {
   background: linear-gradient(135deg, #234224, #80b140);
 }
-.cover[data-design="8"] {
+.cover[data-color="8"] {
   background: linear-gradient(135deg, #142451, #119edf);
 }
-.cover[data-design="9"] {
+.cover[data-color="9"] {
   background: linear-gradient(135deg, #26222b, #c13229);
 }
 .grooves {
