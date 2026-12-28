@@ -31,7 +31,7 @@ const formats = [
   ...new Set(entries.map(({ stream: s }) => `${s.codec} ${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz`)),
 ];
 const codecs = [...new Set(entries.map(({ stream }) => stream.codec))].join(" and ");
-const where = station.country ? ` from ${country}` : "";
+const where = station.country ? ` (${country})` : "";
 const description = `${name}${where} broadcasts in ${formats.join(" and ")}. Find the direct radio stream URL and download an M3U playlist for your player.`;
 const entity = {
   "@type": "RadioStation",

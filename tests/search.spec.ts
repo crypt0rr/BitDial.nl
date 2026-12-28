@@ -4,6 +4,7 @@ import { readCatalog } from "../scripts/catalog.ts";
 
 const site = "https://bitdial.nl";
 const catalog = readCatalog();
+const regions = new Intl.DisplayNames(["en"], { type: "region" });
 const stations = Map.groupBy(catalog, (e) => `/stations/${basename(e.path, ".json")}/`);
 
 test("sitemap, canonical links and structured data agree with the published catalog", async ({
@@ -58,9 +59,11 @@ test("sitemap, canonical links and structured data agree with the published cata
     for (const link of data.links) expect(stations.has(link ?? "")).toBe(true);
     const entries = stations.get(path);
     if (entries) {
-      const name = entries[0].station.name;
+      const { name, country } = entries[0].station;
       expect(data.headings[0]).toBe(name);
       expect(data.title).toContain(name);
+      // Names such as "United States" need an article in a sentence, so they stay in brackets.
+      if (country) expect(data.description).toContain(`${name} (${regions.of(country)}) broadcasts in`);
       expect(data.page.mainEntity).toMatchObject({ "@type": "RadioStation", name });
       expect(data.streams).toEqual(entries.map((e) => e.stream.url));
       const { genres, network } = entries[0].station;
