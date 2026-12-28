@@ -121,7 +121,7 @@ Each scan reads the [FLAC STREAMINFO metadata](https://www.rfc-editor.org/rfc/rf
 The Actions summary and the **BitDial stream availability** issue list four outcomes.
 
 - **Matched** means the observed format agrees with all declared fields.
-- **Mismatched** lists the expected and observed values for review. A switch to Ogg Opus or Vorbis is also flagged.
+- **Mismatched** lists the expected and observed values for review. A switch to MP3, AAC, Ogg Opus or Vorbis is also flagged.
 - **Unverified** means the endpoint returned media headers but the format metadata was missing, unsupported or unreadable. The media type is shown in parentheses.
 - **Unavailable or skipped** means availability checks prevented a format check. The tracking issue lists the outcome and its cause, such as `HTTP 503`, `timeout`, `CERT_HAS_EXPIRED` for an expired certificate or `ENOTFOUND` for a missing domain.
 

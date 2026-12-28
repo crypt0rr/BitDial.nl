@@ -4,7 +4,7 @@ import { get as httpsGet } from "node:https";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { publicIP, publicURL, type Stream } from "../src/lib/catalog.ts";
-import { differences, formatSchema, readFormat } from "./audio-format.ts";
+import { differences, type Format, formatSchema, readFormat } from "./audio-format.ts";
 import { audioFailure, audioFailures, decode, level, levelsSchema } from "./audio-signal.ts";
 import { changeSchema, maxGap, trackChanges } from "./format-changes.ts";
 
@@ -197,19 +197,21 @@ export async function probe(
         const mime = type?.split(";")[0].trim().toLowerCase() ?? "";
 
         const outcome = classify(status, mime);
+        // A stream can move to a lossy codec under the same URL. A FLAC header still takes precedence.
+        const lossy = /^audio\/(?:(mpeg|mp3)|(?:x-)?aacp?)$/.exec(mime);
         // Some relays use a generic MIME type. Only accept it with a valid identification header.
-        const inspectable = /^(?:(?:audio|application)\/(?:x-)?(?:ogg|flac)|application\/octet-stream)$/.test(
-          mime,
-        );
+        const inspectable =
+          lossy || /^(?:(?:audio|application)\/(?:x-)?(?:ogg|flac)|application\/octet-stream)$/.test(mime);
         let header: Buffer | undefined;
         let complete = true;
-        const format =
-          (status === 200 || status === 206) && inspectable
-            ? await readFormat(response, deadline, (data, whole) => {
-                header = data;
-                complete = whole;
-              })
-            : undefined;
+        let format: Format | undefined;
+        if ((status === 200 || status === 206) && inspectable) {
+          format = await readFormat(response, deadline, (data, whole) => {
+            header = data;
+            complete = whole;
+          });
+          if (!format && lossy && complete) format = { codec: lossy[1] ? "MP3" : "AAC" };
+        }
         clearTimeout(timer);
         if (sample && !complete) return { id, url, outcome: "stalled" };
         const measured =

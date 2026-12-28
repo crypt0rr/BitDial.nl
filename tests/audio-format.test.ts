@@ -131,6 +131,23 @@ test("known Ogg codec changes trigger review and never become URL failures", asy
     assert.deepEqual(advance({ lastRun: "", failures: [] }, "run", 0, [expected], [result])?.failures, []);
   }
 });
+test("a mount that moves to MP3 or AAC is a codec change, FLAC under an MP3 label is still read", async () => {
+  for (const [mime, bytes, codec] of [
+    ["audio/mpeg", Buffer.from("fffb9064", "hex"), "MP3"],
+    ["audio/aacp", Buffer.from("fff15080", "hex"), "AAC"],
+    ["audio/mpeg", wrapped, "FLAC"],
+  ] as const) {
+    const response = Object.assign(source(bytes), { statusCode: 200, headers: { "content-type": mime } });
+    const result = resultSchema.parse(await probe(expected, async () => response as IncomingMessage));
+    const report = formatReport([expected], [result]);
+    const state = advance({ lastRun: "", failures: [] }, "run", 0, [expected], [result]);
+    assert.equal(result.format?.codec, codec);
+    assert.equal(report.unknown, 0);
+    assert.equal(report.markdown.includes(`codec FLAC → ${codec}`), codec !== "FLAC");
+    assert.deepEqual(state?.failures, []);
+    assert.equal(state?.changes.length, codec === "FLAC" ? 0 : 1);
+  }
+});
 test("distinguish unavailable streams and unknown format from mismatches", () => {
   const rows = [expected, { ...expected, id: "other" }, { ...expected, id: "third" }];
   const report = formatReport(rows, [

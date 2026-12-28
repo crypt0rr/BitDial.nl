@@ -11,8 +11,10 @@ export const formatSchema = z.union([
     channels: z.int().min(1).max(8),
   }),
   z.strictObject({ codec: z.enum(["Opus", "Vorbis"]), container: z.literal("Ogg") }),
+  // Identified by MIME type. A listener joins these streams between frames, without a header.
+  z.strictObject({ codec: z.enum(["MP3", "AAC"]) }),
 ]);
-type Format = z.infer<typeof formatSchema>;
+export type Format = z.infer<typeof formatSchema>;
 
 // RFC 9639 §§8.2 and 10.1. Stop at the end of the first metadata block.
 // A native header is 42 bytes. The Ogg mapping adds a 28-byte page header
