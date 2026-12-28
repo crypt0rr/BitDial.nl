@@ -49,6 +49,7 @@ jobs:
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         if: vars.ARCHIVE_PROPOSALS == 'true' || vars.FORMAT_PROPOSALS == 'true'
         id: app
+        continue-on-error: true
         with:
           client-id: ${{ vars.MONITOR_APP_CLIENT_ID }}
           private-key: ${{ secrets.MONITOR_APP_PRIVATE_KEY }}

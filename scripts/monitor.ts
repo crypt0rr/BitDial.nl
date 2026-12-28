@@ -27,6 +27,7 @@ const failure = resultSchema.extend({
 });
 export const historySchema = z.strictObject({
   lastRun: z.string(),
+  proposalsPending: z.boolean().optional(),
   failures: z.array(failure),
   changes: z.array(changeSchema).optional(),
 });
