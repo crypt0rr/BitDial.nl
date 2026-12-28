@@ -30,10 +30,12 @@ type Suggestion =
   | { message: string; path: string; station: Station; observation: z.infer<typeof observationSchema> };
 
 // Accept the original form and the expanded form. Only named, single-line
-// inputs become catalog data. Additional details are for reviewers.
+// inputs become catalog data. Additional details are for reviewers and may
+// contain headings of their own, so stop reading at that section.
 function readForm(body: string) {
-  const sections = body.replaceAll("\r\n", "\n").split(/^### /m);
-  if (sections.shift()?.trim() || !sections.pop()?.startsWith("Additional details\n")) return;
+  const [inputs, details] = body.replaceAll("\r\n", "\n").split(/^### Additional details[ \t]*$/m);
+  const sections = inputs.split(/^### /m);
+  if (details === undefined || sections.shift()?.trim()) return;
   const labels = ["Station name", "Stream URL", "Replaces stream ID"];
   if (sections.length !== labels.length) labels.push("Country", "Genres", "Network", "Website", "Languages");
   if (sections.length !== labels.length) return;

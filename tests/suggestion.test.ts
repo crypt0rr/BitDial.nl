@@ -279,6 +279,23 @@ test("unavailable, unverifiable and unsupported streams get feedback without a p
   }
 });
 
+test("headings in Additional details stay with the reviewers", async () => {
+  const [inputs] = form().split("Editorial details");
+  const check = async () => ({ outcome: "ok" as const, audio, format, verified: "2026-12-27" });
+  const { station } = await suggest(form(), files, check);
+  assert.ok(station);
+  for (const details of [
+    "### Restrictions\n\nNone",
+    "```\n### ffprobe\n```",
+    "### Stream URL\n\nhttps://other.example.org/live\n\n### Additional details\n\nMore",
+    "",
+  ])
+    assert.deepEqual((await suggest((inputs + details).trimEnd(), files, check)).station, station);
+  // Headings above that section still make the form ambiguous.
+  for (const body of [`### Notes\n\n${form()}`, form().replace("### Country", "### Notes\n\n### Country")])
+    assert.equal((await suggest(body, files, async () => assert.fail("unexpected request"))).path, undefined);
+});
+
 test("duplicate URLs identify the stream and take precedence over naming conflicts", async () => {
   const archived: Station = {
     ...station,
