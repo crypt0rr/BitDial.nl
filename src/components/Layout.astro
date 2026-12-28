@@ -1,6 +1,7 @@
 ---
 import { Headphones, Play, Square, Volume2, VolumeX, Moon, Sun, ArrowUpRight, X } from "@lucide/astro";
 import { suggestionURL } from "../lib/suggestions.ts";
+import theme from "../lib/theme.js?url&no-inline";
 import "../styles/main.css";
 
 interface Props {
@@ -38,6 +39,7 @@ const graph = {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline src={theme}></script>
     <title>{title}</title>
     <meta name="description" content={description} />
     {entity ? (

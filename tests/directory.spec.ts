@@ -379,7 +379,7 @@ test("the player notices a silent stream and a pause from outside the page", asy
 
 test("search and sort wait for the URL state and handlers before accepting input", async ({ page }) => {
   const gate = Promise.withResolvers<void>();
-  await page.route("**/_astro/*.js", async (route) => {
+  await page.route("**/_astro/*_script_*.js", async (route) => {
     await gate.promise;
     await route.continue();
   });
@@ -532,4 +532,26 @@ test("element IDs stay unique and each country shares one flag file", async ({ p
   expect(flags).toEqual(listed);
   for (const path of new Set(listed))
     expect((await request.get(path)).headers()["content-type"], path).toContain("image/svg+xml");
+});
+
+test("the first paint has the saved theme and closed rows", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#theme").click();
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/_astro/*_script_*.js", async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.locator("footer")).toBeVisible();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await expect(page.locator(".details:visible")).toHaveCount(0);
+  } finally {
+    gate.resolve();
+  }
+  // The script enables the search box in the same task that makes the rows open.
+  await expect(page.getByRole("searchbox")).toBeEnabled();
+  await page.locator(".expand").first().click();
+  await expect(page.locator(".details").first()).toBeVisible();
 });

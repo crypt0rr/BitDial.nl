@@ -105,7 +105,7 @@ test("filtered results lead to a usable standalone station page", async ({ page,
   const selector = `article[data-id="${entry.stream.id}"]`;
   // Hold station scripts until the static page has rendered.
   const gate = Promise.withResolvers<void>();
-  await page.route("**/_astro/*.js", async (route) => {
+  await page.route("**/_astro/*_script_*.js", async (route) => {
     await gate.promise;
     await route.fallback();
   });

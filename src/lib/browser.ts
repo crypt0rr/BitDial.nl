@@ -151,7 +151,6 @@ document.addEventListener("keydown", (event) => {
 for (const { el } of rows) {
   const expand = get(".expand", el),
     details = get(".details", el);
-  details.hidden = true;
   expand.onclick = () => {
     details.hidden = !details.hidden;
     expand.setAttribute("aria-expanded", String(!details.hidden));

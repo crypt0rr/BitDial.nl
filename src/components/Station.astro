@@ -122,7 +122,7 @@ const details = [
       </button>
     )}
   </div>
-  <div class="details" id={"info-" + s.id}>
+  <div class="details" id={"info-" + s.id} hidden={!Astro.props.standalone}>
     <dl>
       {details.map(([label, value]) => (
         <div>
