@@ -60,7 +60,8 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   } else if (history.observedAt !== undefined && now <= history.observedAt) return;
   const streams = entries.map((e) => e.stream);
   const next: History | null = retry ? history : advance(history, run, now, streams, results);
-  const state = next ?? history;
+  const pausedSince = history.pausedSince ?? now;
+  const state: History = next ?? { ...history, pausedSince };
   const formats = formatReport(streams, results);
   if (env.GITHUB_STEP_SUMMARY)
     appendFileSync(env.GITHUB_STEP_SUMMARY, `${formats.markdown}\n\n${signalReport(results)}\n`);
@@ -72,9 +73,19 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   const lines = [
     `Last check [${new Date(now).toISOString()}](https://github.com/${repo}/actions/runs/${run})`,
   ];
-  if (!next)
+  if (!next) {
+    const down = results.filter((r) => r.outcome !== "ok" && r.outcome !== "deferred");
+    const hosts = Map.groupBy(down, (r) => new URL(r.url).hostname);
     lines.push(
-      "**Monitoring paused for this run. Check for an incomplete scan or a widespread outage. Failure counts were preserved.**",
+      `**Monitoring paused since ${new Date(pausedSince).toISOString()} because of an incomplete scan or a widespread outage. Failure counts were preserved.**`,
+      `This run checked ${results.length} of ${streams.length} streams. ${down.length} on ${hosts.size} hosts were unavailable.`,
+      ...[...hosts].map(
+        ([host, list]) => `- ${host} · ${list.map((r) => `${r.id} ${explain(r)}`).join(", ")}`,
+      ),
+    );
+  } else if (state.pausedSince !== undefined)
+    lines.push(
+      `**Many streams have been unavailable since ${new Date(state.pausedSince).toISOString()}. Counting has resumed.**`,
     );
   const archiveEnabled = Boolean(
     app && env.ARCHIVE_PROPOSALS === "true" && issue && now - Date.parse(issue.created_at) >= 14 * day,
@@ -101,7 +112,7 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
     const action =
       eligible(f, state.audioStarted) && !regional
         ? "Archive candidate"
-        : now - f.first >= day
+        : f.last - f.first >= day
           ? "Review"
           : "Retry";
     const pause =
@@ -116,7 +127,7 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   for (const { id, checks } of state.recent ?? []) {
     const down = checks.split("x").length - 1;
     const streak = state.failures.find((f) => f.id === id);
-    if (down >= 5 && !(streak && now - streak.first >= day))
+    if (down >= 5 && !(streak && streak.last - streak.first >= day))
       lines.push(`- **Unstable** · ${id} · unavailable in ${down} of the last ${checks.length} checks`);
   }
   if (!state.failures.length && next)
@@ -141,14 +152,22 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
     // The first version used another title. Rename such an issue instead of leaving it open for good.
     const alert = issues.find((i) => [alertTitle, "BitDial audio signal needs review"].includes(i.title));
     const due = new Map<string, string>();
+    // Never close the issue on a partial scan. An outage that lasts needs a person too.
+    const outage = state.pausedSince !== undefined && now - state.pausedSince >= day;
+    if (!next && !outage) return;
+    if (outage)
+      due.set(
+        "Monitoring",
+        `${next ? "many streams unavailable" : "paused"} since ${new Date(pausedSince).toISOString()}`,
+      );
     for (const f of state.failures) {
       const expected =
         f.outcome === "denied" && entries.find((e) => e.stream.id === f.id)?.stream.restriction;
-      if (!expected && (now - f.first >= day || (audioFailure(f.outcome) && f.missing >= 3)))
+      if (!expected && (f.last - f.first >= day || (audioFailure(f.outcome) && f.missing >= 3)))
         due.set(f.id, `${explain(f)} · ${f.count} checks since ${new Date(f.first).toISOString()}`);
     }
     for (const c of changes)
-      if (c.format.codec !== "FLAC" && now - c.first >= day)
+      if (c.format.codec !== "FLAC" && c.last - c.first >= day)
         due.set(c.id, `now ${c.format.codec} · ${c.count} checks since ${new Date(c.first).toISOString()}`);
     const list = (items: [string, string][]) =>
       items.map(([id, detail]) => `- **${id}** · ${detail}`).join("\n");
@@ -176,10 +195,8 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   // Checkpoint before any App requests. A retry can finish proposals without recounting this scan.
   if (next) next.proposalsPending = requested || undefined;
   await save();
-  // Never open or close the review issue on a partial scan.
-  if (!next) return;
   await notify().catch((error) => console.log(`::warning title=Review issue not updated::${error}`));
-  if (!requested) return;
+  if (!next || !requested) return;
   if (!app) throw new Error("Scan saved but proposal authentication failed");
   const errors: unknown[] = [];
   async function tryProposal<T>(description: string, action: () => Promise<T>) {

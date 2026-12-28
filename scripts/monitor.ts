@@ -68,6 +68,7 @@ export const historySchema = z.object({
   lastRun: z.string(),
   audioStarted: z.int().optional(),
   observedAt: z.int().optional(),
+  pausedSince: z.int().optional(),
   proposalsPending: z.boolean().optional(),
   // Streams for which the owner was mentioned.
   announced: z.array(z.string()).optional(),
@@ -95,25 +96,25 @@ export function advance(history: History, run: string, now: number, streams: Str
   const widespread =
     unavailable.length >= streams.length / 4 &&
     new Set(unavailable.map((r) => new URL(r.url).hostname)).size > 1;
-  if (
-    incomplete ||
-    widespread ||
-    results.filter((r) => audioFailure(r.outcome)).length >= Math.max(2, streams.length / 4) ||
-    history.lastRun === run
-  )
-    return null;
+  const inaudible = results.filter((r) => audioFailure(r.outcome)).length >= Math.max(2, streams.length / 4);
+  // A problem on our side passes. After three days, count again so that other streams are not held back.
+  const lasting = history.pausedSince !== undefined && now - history.pausedSince >= 3 * day;
+  if (incomplete || ((widespread || inaudible) && !lasting) || history.lastRun === run) return null;
+  // The time in a pause does not break a streak.
+  const until = history.pausedSince ?? now;
   const failures: History["failures"] = [];
   for (const r of results) {
     if (r.outcome === "ok") continue;
     const old = history.failures.find((f) => f.id === r.id && f.url === r.url);
-    if (r.outcome === "deferred") {
+    // So many audio faults point to the decoder, even after days. Never count those.
+    if (r.outcome === "deferred" || (inaudible && audioFailure(r.outcome))) {
       if (old) failures.push(old);
       continue;
     }
     // first and count cover every failed check. missing and missingSince cover the latest definitive fault.
     const fault = definitive(r);
     const streak =
-      old && fault && definitive(old) === fault && (fault === "missing" || now - old.last <= maxGap)
+      old && fault && definitive(old) === fault && (fault === "missing" || until - old.last <= maxGap)
         ? old
         : undefined;
     failures.push({
@@ -137,9 +138,10 @@ export function advance(history: History, run: string, now: number, streams: Str
     audioStarted:
       history.audioStarted ?? (results.some((r) => r.audio || audioFailure(r.outcome)) ? now : undefined),
     observedAt: now,
+    pausedSince: widespread || inaudible ? history.pausedSince : undefined,
     announced: history.announced,
     failures,
-    changes: trackChanges(history.changes ?? [], now, streams, results),
+    changes: trackChanges(history.changes ?? [], now, streams, results, until),
     recent,
   };
 }

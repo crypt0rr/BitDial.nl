@@ -199,6 +199,42 @@ test("audio streaks require matching faults, five checks, a day and the seven-da
   );
 });
 
+test("a pause breaks no streak, and lasting audio faults do not hold back other streams", () => {
+  const day = 86400000;
+  const streams = Array.from({ length: 8 }, (_, i) => ({
+    ...s,
+    id: `s${i}`,
+    url: `https://radio${i}.fm/live`,
+  }));
+  const lossy = { codec: "MP3" } as const;
+  const run = (history: History, now: number, faults: Record<string, Partial<Result>>) =>
+    advance(
+      history,
+      String(now),
+      now,
+      streams,
+      streams.map(({ id, url }) => ({ id, url, outcome: "ok", ...faults[id] })),
+    );
+  const steady = { s0: { outcome: "silent" }, s1: { format: lossy } } as const;
+  const before = run(empty, 0, steady);
+  assert(before);
+  // Two quiet days follow, because a quarter of the streams is unavailable.
+  const paused = { ...before, pausedSince: day / 4 };
+  assert.equal(run(paused, 2 * day, { ...steady, s2: { outcome: "error" } }), null);
+  const after = run(paused, 2 * day, steady);
+  assert.equal(after?.failures[0].missing, 2);
+  assert.equal(after?.changes?.[0].count, 2);
+  assert.equal(after?.pausedSince, undefined);
+  // After three days a missing stream counts again. The audio faults may come from the decoder.
+  const many = { s3: { outcome: "stalled" }, s4: { outcome: "stalled" }, s5: { outcome: "404" } } as const;
+  const lasting = run({ ...empty, pausedSince: 0 }, 3 * day, many);
+  assert.deepEqual(
+    lasting?.failures.map((f) => f.id),
+    ["s5"],
+  );
+  assert.equal(lasting?.pausedSince, 0);
+});
+
 test("a stream that keeps failing in different ways stays one failure", () => {
   const [f] = sequence(["stalled", "error", "silent", "404", "stalled", "limited"]).failures;
   assert.equal(f.count, 6);

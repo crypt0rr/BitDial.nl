@@ -428,3 +428,46 @@ test("an open review issue with the first title is renamed and mentions the owne
   assert.equal(h.alerts[0].title, "BitDial streams need review");
   assert.match(h.comments[0], new RegExp(`^@test .*\\*\\*${a.id}\\*\\* · silent`, "s"));
 });
+
+test("a paused run names the unavailable streams, warns after a day and ends after three", async (t) => {
+  const h = setup(t, []);
+  const down = streams.slice(0, Math.ceil(streams.length / 3)).map((s) => s.id);
+  const since = new Date(start + 24 * hour).toISOString();
+  for (let run = 4; run <= 15; run++) {
+    h.env.GITHUB_RUN_ID = String(run);
+    await h.publish(readings(down));
+    assert(h.issue.body.includes(`paused since ${since}`));
+    assert.equal(h.alerts.length, run < 8 ? 0 : 1);
+  }
+  for (const id of down) assert(h.issue.body.includes(`${id} 404`));
+  assert(h.alerts[0].body.includes(`**Monitoring** · paused since ${since}`));
+  assert.deepEqual(h.state().failures, []);
+  // An outage that lasts is real. Later runs count it, without a new pause.
+  for (const run of [16, 17]) {
+    h.env.GITHUB_RUN_ID = String(run);
+    await h.publish(readings(down));
+    assert.doesNotMatch(h.issue.body, /paused/);
+    assert(h.issue.body.includes(`unavailable since ${since}`));
+    assert.equal(h.state().failures[0].count, run - 15);
+    // The review issue stays open until the outage is over, without a second mention.
+    assert(h.alerts[0].body.includes(`**Monitoring** · many streams unavailable since ${since}`));
+  }
+  assert.equal(h.comments.length, 0);
+  h.env.GITHUB_RUN_ID = "18";
+  await h.publish(readings());
+  assert.equal(h.state().pausedSince, undefined);
+  assert.equal(h.alerts.length, 0);
+});
+
+test("one failed check stays out of the review issue while an outage pauses the counts", async (t) => {
+  const h = setup(t, []);
+  const [once, ...others] = streams.map((s) => s.id);
+  await h.publish(readings([once]));
+  for (let run = 5; run <= 10; run++) {
+    h.env.GITHUB_RUN_ID = String(run);
+    await h.publish(readings(others.slice(0, Math.ceil(streams.length / 3))));
+  }
+  assert.match(h.issue.body, new RegExp(`\\*\\*Retry\\*\\* · ${once} `));
+  assert.match(h.alerts[0].body, /Monitoring/);
+  assert(!h.alerts[0].body.includes(once));
+});

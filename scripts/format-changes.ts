@@ -19,7 +19,13 @@ const hour = 3600000;
 // GitHub delays and drops scheduled runs. Two checks a day with gaps of up to 29 hours are common.
 export const maxGap = 36 * hour;
 const minReadings = 14;
-export function trackChanges(previous: Change[], now: number, streams: Stream[], results: Result[]) {
+export function trackChanges(
+  previous: Change[],
+  now: number,
+  streams: Stream[],
+  results: Result[],
+  until = now,
+) {
   const changes: Change[] = [];
   for (const stream of streams) {
     const { id, url, codec, bitDepth, sampleRate, channels, container } = stream;
@@ -27,7 +33,7 @@ export function trackChanges(previous: Change[], now: number, streams: Stream[],
     const baseline = JSON.stringify([codec, bitDepth, sampleRate, channels, container]);
     const old = previous.find(
       (c) =>
-        c.id === id && c.url === url && c.baseline === baseline && now >= c.last && now - c.last <= maxGap,
+        c.id === id && c.url === url && c.baseline === baseline && now >= c.last && until - c.last <= maxGap,
     );
     if (result?.outcome !== "ok" || !result.format) {
       // A failed or unreadable check says nothing about the format. Keep recent readings.
