@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stationEdit, suggest } from "./suggestion.ts";
@@ -8,7 +9,8 @@ if (!GITHUB_EVENT_PATH || !GITHUB_OUTPUT || !RUNNER_TEMP) throw new Error("Requi
 const { issue } = JSON.parse(readFileSync(GITHUB_EVENT_PATH, "utf8"));
 const { message, path, station, observation } = await suggest(issue.body ?? "");
 // Keep issue text and the stream URL out of the workflow outputs.
-appendFileSync(GITHUB_OUTPUT, `message=${message}\n`);
+const delimiter = randomUUID();
+appendFileSync(GITHUB_OUTPUT, `message<<${delimiter}\n${message}\n${delimiter}\n`);
 if (path) {
   const { json, digest } = stationEdit(path, station);
   writeFileSync(path, json);

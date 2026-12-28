@@ -101,7 +101,7 @@ for (const replacement of [false, true]) {
     assert.equal(pr.head, branch);
     assert.match(pr.title, replacement ? /^Replace stream URL for / : /^Add station /);
     assert.match(pr.body, /Closes #7/);
-    assert.match(pr.body, /Ogg FLAC · 24-bit · 96 kHz/);
+    assert.ok(pr.body.includes("| Format | Ogg FLAC |\n| Bit depth | 24-bit |\n| Sample rate | 96 kHz |"));
     assert.doesNotMatch(pr.body, /Untrusted|@example/);
   });
 }

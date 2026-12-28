@@ -48,6 +48,33 @@ const path = "src/data/stations/stable-name.json";
 const files = new Map([[station, path]]);
 const format = { codec: "FLAC", container: "Ogg", channels: 2, sampleRate: 96000, bitDepth: 24 } as const;
 
+test("successful suggestions show detected audio in a GitHub table and explain review", async () => {
+  const { message } = await suggest(form(), files, async () => ({
+    outcome: "ok",
+    verified: "2026-12-28",
+    format: { ...format, sampleRate: 44100, bitDepth: 16 },
+  }));
+  assert.match(message, /Stream check passed.*2026-12-28/);
+  assert.ok(
+    message.includes(
+      [
+        "",
+        "",
+        "| Audio specification | Detected value |",
+        "| --- | --- |",
+        "| Format | Ogg FLAC |",
+        "| Bit depth | 16-bit |",
+        "| Sample rate | 44.1 kHz |",
+        "| Channels | 2 (stereo) |",
+        "",
+        "**Playlists after merge:** All lossless.",
+      ].join("\n"),
+    ),
+  );
+  assert.match(message, /maintainer will review/);
+  assert.doesNotMatch(message, /radio.example.org|Connection warning|Removed from/);
+});
+
 test("new station from form fields uses the FLAC header and flags HTTP redirects", async () => {
   const header = Buffer.alloc(42);
   header.write("fLaC");
@@ -76,6 +103,8 @@ test("new station from form fields uses the FLAC header and flags HTTP redirects
   assert.equal(created.source.kind, "measured");
   assert.match(created.source.verified ?? "", /^\d{4}-\d{2}-\d{2}$/);
   assert.match(proposal.message, /96\/192/);
+  assert.match(proposal.message, /Native FLAC/);
+  assert.match(proposal.message, /redirects to unencrypted HTTP/);
   assert.doesNotMatch(JSON.stringify(proposal), /Editorial details/);
 });
 
@@ -130,6 +159,22 @@ test("invalid station metadata is rejected before probing", async () => {
     assert.equal(result.path, undefined);
     assert.ok(result.message);
   }
+});
+
+test("replacement feedback separates retained playlists from removals", async () => {
+  const original = { ...station, streams: [{ ...stream, ...format }] };
+  const { message } = await suggest(
+    form(station.name, url, stream.id),
+    new Map([[original, path]]),
+    async () => ({
+      outcome: "ok",
+      format: { ...format, channels: 1, bitDepth: 16 },
+    }),
+  );
+  assert.match(message, /replacement stream/);
+  assert.ok(message.includes("| Channels | 1 (mono) |"));
+  assert.ok(message.includes("**Playlists after merge:** All lossless."));
+  assert.ok(message.includes("**Removed from:** 24-bit, 24-bit · 96/192 kHz."));
 });
 
 test("replacement targets the stable path and one variant, clearing old URL evidence", async () => {

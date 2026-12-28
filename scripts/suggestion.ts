@@ -222,20 +222,36 @@ export async function suggest(
     : { name, ...metadata.data, streams: [stream] };
   stationSchema.parse(station);
   published([...stations.filter((s) => s !== existing?.station), station]);
-  const affected = presets
-    .filter((p) => p.matches(stream) || (previous && p.matches(previous)))
+  const included = presets.filter((p) => p.matches(stream)).map((p) => p.name);
+  const removed = presets
+    .filter((p) => previous && p.matches(previous) && !p.matches(stream))
     .map((p) => p.name);
+  const channels =
+    format.channels === 1 ? "1 (mono)" : format.channels === 2 ? "2 (stereo)" : String(format.channels);
   return {
     path,
     station,
     observation: { format, redirectsToHttp, verified },
     message: [
-      `${format.container === "Ogg" ? "Ogg FLAC" : "Native FLAC"} · ${format.bitDepth}-bit · ${format.sampleRate / 1000} kHz · ${format.channels} ${format.channels === 1 ? "channel" : "channels"}.`,
-      redirectsToHttp ? "Redirects to HTTP." : address.protocol === "http:" ? "Uses HTTP." : "",
-      `Affected playlists — ${affected.join(", ")}.`,
-      "Please review the station details, restrictions and notes before merging.",
+      `**Stream check passed.** BitDial reached the ${previous ? "replacement" : "suggested"} stream and read its FLAC header on ${verified}.`,
+      [
+        "| Audio specification | Detected value |",
+        "| --- | --- |",
+        `| Format | ${format.container === "Ogg" ? "Ogg FLAC" : "Native FLAC"} |`,
+        `| Bit depth | ${format.bitDepth}-bit |`,
+        `| Sample rate | ${format.sampleRate / 1000} kHz |`,
+        `| Channels | ${channels} |`,
+      ].join("\n"),
+      redirectsToHttp
+        ? "**Connection warning:** The stream redirects to unencrypted HTTP."
+        : address.protocol === "http:"
+          ? "**Connection warning:** The stream uses unencrypted HTTP."
+          : "",
+      `**Playlists after merge:** ${included.join(", ")}.`,
+      removed.length ? `**Removed from:** ${removed.join(", ")}.` : "",
+      "**Next step:** A maintainer will review the station details and access restrictions before merging. If anything is missing or incorrect, please leave a comment here.",
     ]
       .filter(Boolean)
-      .join(" "),
+      .join("\n\n"),
   };
 }
