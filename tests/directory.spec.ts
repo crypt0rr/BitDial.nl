@@ -597,3 +597,20 @@ test("the first paint has the saved theme and closed rows", async ({ page }) => 
   await page.locator(".expand").first().click();
   await expect(page.locator(".details").first()).toBeVisible();
 });
+
+test("a first visit follows the system theme until the listener picks one", async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ colorScheme: "dark", baseURL });
+  const html = page.locator("html");
+  await page.goto("/");
+  await expect(html).toHaveClass(/dark/);
+  await expect(page.locator("#theme")).toHaveAttribute("aria-pressed", "true");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(html).not.toHaveClass(/dark/);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(html).toHaveClass(/dark/);
+  await page.locator("#theme").click();
+  await page.reload();
+  await expect(page.locator("#theme")).toHaveAttribute("aria-pressed", "false");
+  await expect(html).not.toHaveClass(/dark/);
+  await page.close();
+});
