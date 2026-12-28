@@ -1,0 +1,28 @@
+{
+  "name": "Radio Paradise 2050",
+  "network": "Radio Paradise",
+  "genres": ["Eclectic", "Talk"],
+  "languages": ["English"],
+  "country": "US",
+  "website": "https://radioparadise.com",
+  "streams": [
+    {
+      "id": "radio-paradise-2050-flac",
+      "url": "https://stream.radioparadise.com/radio2050-flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
