@@ -144,7 +144,7 @@ For each supported stream, the checker measures 20 seconds of decoded audio. The
 - **Undecodable** means the decoder received data after the FLAC header but could not produce audio.
 - **Unverified** means the format could not be sampled. Review the format warning separately.
 
-A failed audio check gets one more attempt after at least 60 seconds. Scheduled scans batch retries after the first pass, keeping four workers and one request per original host. A suggestion needs a complete sample with a detected signal to open a PR. If a quiet passage caused a warning, check playback independently and reapply `check-stream`.
+A failed audio check gets one more attempt after at least 60 seconds. Scheduled scans batch retries after the first pass, keeping at most eight hosts at once and one request per original host. A suggestion needs a complete sample with a detected signal to open a PR. If a quiet passage caused a warning, check playback independently and reapply `check-stream`.
 
 The first accepted audio scan starts a seven-day observation period for audio archive proposals. Review the levels during this period, particularly for classical and ambient streams. Existing HTTP monitoring continues independently.
 

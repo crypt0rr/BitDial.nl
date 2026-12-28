@@ -158,6 +158,25 @@ test("a server can postpone checks for a day at most", async () => {
   const [result] = await scan([s], history, async ({ id, url }) => ({ id, url, outcome: "ok" }));
   assert.equal(result.outcome, "ok");
 });
+test("a scan contacts eight hosts at once and never one host twice", async () => {
+  const streams = Array.from({ length: 24 }, (_, i) => ({
+    ...s,
+    id: `stream-${i}`,
+    url: `https://radio${i % 12}.example.org/${i}`,
+  }));
+  const busy: string[] = [];
+  let most = 0;
+  const results = await scan(streams, empty, async ({ id, url }) => {
+    const { hostname } = new URL(url);
+    assert(!busy.includes(hostname));
+    most = Math.max(most, busy.push(hostname));
+    await new Promise(setImmediate);
+    busy.splice(busy.indexOf(hostname), 1);
+    return { id, url, outcome: "ok" };
+  });
+  assert.equal(results.length, streams.length);
+  assert.equal(most, 8);
+});
 test("offer every public address of a host and never a private one", (t) => {
   let answer: string[] = [];
   t.mock.method(dns, "lookup", (...args: unknown[]) => {

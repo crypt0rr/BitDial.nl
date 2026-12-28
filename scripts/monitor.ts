@@ -278,6 +278,9 @@ export async function probe(
   return { id, url, outcome: "unexpected", reason: "redirect" };
 }
 
+// One request per host at a time. At 174 streams, eight hosts at once keep even a scan full of
+// timeouts within the time limit of the monitor job.
+const hostsAtOnce = 8;
 export const sampleStream = (s: Pick<Stream, "id" | "url">) => probe(s, requestMetadata, true);
 
 function confirm(first: Result, second: Result): Result {
@@ -308,7 +311,9 @@ export async function scan(
     const host = new URL(stream.url).hostname;
     groups.set(host, [...(groups.get(host) ?? []), stream]);
   }
-  const queue = [...groups.values()].sort((a, b) => b.length - a.length);
+  // Start with the busiest hosts. Their streams take turns, so they need the most time.
+  const hosts = [...groups.values()].sort((a, b) => b.length - a.length);
+  const queue = [...hosts];
   const retry = new Map<string, Result>();
   const results: Result[] = [];
   async function worker() {
@@ -339,15 +344,15 @@ export async function scan(
       group = queue.shift();
     }
   }
-  await Promise.all(Array.from({ length: 4 }, () => worker()));
+  await Promise.all(Array.from({ length: hostsAtOnce }, () => worker()));
   // Batch retries to avoid sleeping for a minute per station during an outage.
   if (retry.size) {
     await wait();
-    for (const group of groups.values()) {
+    for (const group of hosts) {
       const remaining = group.filter((s) => retry.has(s.id));
       if (remaining.length) queue.push(remaining);
     }
-    await Promise.all(Array.from({ length: 4 }, () => worker()));
+    await Promise.all(Array.from({ length: hostsAtOnce }, () => worker()));
   }
   return results;
 }
