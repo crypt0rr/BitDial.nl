@@ -1,0 +1,27 @@
+{
+  "name": "RadioSEGA",
+  "genres": ["Soundtrack", "Video Games"],
+  "languages": [],
+  "country": null,
+  "website": "https://www.radiosega.net",
+  "streams": [
+    {
+      "id": "radiosega-flac",
+      "url": "https://icecast.radiosega.net/rs-flac.ogg",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
