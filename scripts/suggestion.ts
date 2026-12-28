@@ -51,11 +51,14 @@ function readForm(body: string) {
   if (name && url) return { name, url, replaces, country, genres, network, website, languages };
 }
 
-function tags(value = "") {
+// Ignore case, spaces and punctuation, so "hip hop" matches Hip-Hop.
+const plain = (value: string) => value.toLowerCase().replace(/[\s\p{P}]/gu, "") || value;
+
+function tags(spellings: Map<string, string>, value = "") {
   const unique = new Map<string, string>();
   for (const item of value.split(",")) {
     const tag = item.trim();
-    if (tag && !unique.has(tag.toLowerCase())) unique.set(tag.toLowerCase(), tag);
+    if (tag && !unique.has(plain(tag))) unique.set(plain(tag), spellings.get(plain(tag)) ?? tag);
   }
   return [...unique.values()];
 }
@@ -155,12 +158,18 @@ export async function suggest(
   }
 
   const { country, genres, languages, website, network } = replaces ? {} : input;
+  // Filters and related stations compare exact text, so reuse the catalog's spelling.
+  const spellings = new Map(
+    stations
+      .flatMap((s) => [...s.genres, ...s.languages, s.network ?? ""])
+      .map((text) => [plain(text), text]),
+  );
   const metadata = metadataSchema.safeParse({
     country: country?.toUpperCase() || null,
-    genres: tags(genres),
-    languages: tags(languages),
+    genres: tags(spellings, genres),
+    languages: tags(spellings, languages),
     website: website || null,
-    ...(network && { network }),
+    ...(network && { network: spellings.get(plain(network)) ?? network }),
   });
   if (!metadata.success) {
     const field = metadata.error.issues[0].path[0];

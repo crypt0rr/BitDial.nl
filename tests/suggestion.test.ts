@@ -141,6 +141,23 @@ test("the issue template populates the exact station file reconstructed for the 
   assert.equal(stationEdit(replay.path, replay.station).digest, edit.digest);
 });
 
+test("known genres, languages and networks reuse the catalog's spelling", async () => {
+  const known: Station = { ...station, genres: ["Hip-Hop", "R&B"], network: "SECTOR" };
+  const body = form("New", url, undefined, {
+    Genres: "hip hop, HIP-HOP, r&b, Polka",
+    Network: "sector",
+    Languages: "german, Dutch",
+  });
+  const result = await suggest(body, new Map([[known, path]]), async () => ({
+    outcome: "ok",
+    audio,
+    format,
+  }));
+  assert.deepEqual(result.station?.genres, ["Hip-Hop", "R&B", "Polka"]);
+  assert.deepEqual(result.station?.languages, ["German", "Dutch"]);
+  assert.equal(result.station?.network, "SECTOR");
+});
+
 test("original issues and blank optional fields produce the same station", async () => {
   const legacy = `### Station name\n\nÉcho FM\n\n### Stream URL\n\n${url}\n\n### Replaces stream ID\n\n_No response_\n\n### Additional details\n\nGenre is 90s`;
   const check = async () => ({ outcome: "ok" as const, audio, format, verified: "2026-12-27" });
