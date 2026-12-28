@@ -1,0 +1,27 @@
+{
+  "name": "Radio Sing Sing",
+  "genres": ["Eclectic", "World"],
+  "languages": [],
+  "country": "FR",
+  "website": "https://sing-sing-bis.org",
+  "streams": [
+    {
+      "id": "radio-sing-sing-flac",
+      "url": "https://stream.sing-sing-bis.org/singsingFlac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
