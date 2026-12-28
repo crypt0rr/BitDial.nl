@@ -53,6 +53,7 @@ function setup(t: TestContext, ids = [a.id]) {
     created_at: new Date(0).toISOString(),
     body: `<!-- state:${Buffer.from(JSON.stringify(state)).toString("base64")} -->`,
   };
+  const tracking = [issue];
   const alerts: { number: number; title: string; body: string }[] = [];
   const comments: string[] = [];
   const pulls: Pull[] = [];
@@ -70,7 +71,12 @@ function setup(t: TestContext, ids = [a.id]) {
       return Response.json({}, { status: 503 });
     }
     const data = JSON.parse(String(init.body ?? "{}"));
-    if (op === "GET issues") return Response.json([issue, ...alerts]);
+    if (op === "GET issues") return Response.json([...tracking, ...alerts]);
+    if (op === "POST issues" && data.title === issue.title) {
+      tracking.push(Object.assign(issue, { body: data.body }));
+      state = readState(issue.body);
+      return Response.json(issue);
+    }
     if (op === "POST issues") {
       assert.equal(alerts.length, 0);
       alerts.push({ number: 6, ...data });
@@ -122,6 +128,7 @@ function setup(t: TestContext, ids = [a.id]) {
     env,
     fail,
     calls,
+    tracking,
     alerts,
     comments,
     branches,
@@ -358,6 +365,27 @@ test("the report names a waiting period, a known restriction and an archived str
   assert.match(h.issue.body, new RegExp(`^Recovered — ${b.id}$`, "m"));
   assert.match(h.issue.body, /^Archived, removed or replaced — archived-flac$/m);
   if (restricted.restriction) assert(h.issue.body.includes(`- **Restricted** · ${restricted.id} · denied`));
+});
+
+test("the first scan opens the tracking issue", async (t) => {
+  const h = setup(t);
+  h.tracking.length = 0;
+  h.issue.body = "";
+  await h.publish();
+  assert.equal(h.tracking.length, 1);
+  assert.equal(h.state().failures[0].missing, 1);
+  assert.equal(h.pulls.length, 0);
+});
+
+test("archive PRs wait until the tracking issue is 14 days old", async (t) => {
+  const h = setup(t);
+  h.issue.created_at = new Date(start + 24 * hour - 14 * 24 * hour + 1).toISOString();
+  await h.publish();
+  assert.equal(h.pulls.length, 0);
+  h.env.GITHUB_RUN_ID = "5";
+  await h.publish();
+  assert.match(h.issue.body, /Archive proposals enabled/);
+  assert.equal(h.pulls.length, 1);
 });
 
 test("a run that saves nothing explains why", async (t) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import dns from "node:dns";
 import { once } from "node:events";
-import type { IncomingMessage } from "node:http";
+import { createServer as createWebServer, type IncomingMessage } from "node:http";
 import { type AddressInfo, createServer, isIP } from "node:net";
 import { Readable } from "node:stream";
 import test from "node:test";
@@ -72,7 +72,9 @@ test("response headers, redirects, access errors and backoff with simulated resp
     [200, "audio/flac", "ok"],
     [206, "application/ogg", "ok"],
     [200, "text/html", "unexpected"],
+    [401, "", "denied"],
     [403, "", "denied"],
+    [451, "", "denied"],
     [429, "", "limited"],
     [503, "", "error"],
   ] as const) {
@@ -201,6 +203,62 @@ test("offer every public address of a host and never a private one", (t) => {
   assert.deepEqual(resolve(false), [null, "93.184.216.34", 4]);
   answer = ["10.0.0.1", "169.254.169.254", "::ffff:127.0.0.1"];
   assert.match(String(resolve(true)[0]), /Non-public address/);
+});
+test("a hostname that resolves to a private address never receives a request", async (t) => {
+  let requests = 0;
+  const server = createWebServer((_request, response) => {
+    requests++;
+    response.end();
+  }).listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  t.mock.method(dns, "lookup", (...args: unknown[]) => {
+    const [, { all }, callback] = args as [string, { all?: boolean }, (...reply: unknown[]) => void];
+    callback(null, ...(all ? [[{ address: "127.0.0.1", family: 4 }]] : ["127.0.0.1", 4]));
+  });
+  const url = `http://radio.example.org:${(server.address() as AddressInfo).port}/live.flac`;
+  const result = await probe({ id: "rebinding", url });
+  assert.equal(requests, 0);
+  assert.deepEqual([result.outcome, result.reason], ["error", "Non-public address"]);
+});
+test("every kind of redirect is followed for at most three steps", async () => {
+  for (const statusCode of [301, 302, 303, 307, 308])
+    for (const [steps, outcome] of [
+      [3, "404"],
+      [4, "unexpected"],
+    ] as const) {
+      const visited: string[] = [];
+      const result = await probe(s, async ({ pathname }) => {
+        const more = visited.push(pathname) <= steps;
+        return Object.assign(Readable.from([]), {
+          statusCode: more ? statusCode : 404,
+          headers: more ? { location: `/${visited.length}` } : {},
+        }) as unknown as IncomingMessage;
+      });
+      assert.equal(result.outcome, outcome, `${statusCode} after ${steps} steps`);
+      assert.deepEqual(visited.slice(1), ["/1", "/2", "/3"]);
+    }
+});
+test("four missing checks, a postponed check or an outage of a quarter never qualify a stream", () => {
+  const streams = Array.from({ length: 8 }, (_, i) => ({
+    ...s,
+    id: `stream-${i}`,
+    url: `https://radio${i}.example.org/live`,
+  }));
+  const readings = (down: number, outcome: Result["outcome"]): Result[] =>
+    streams.map(({ id, url }, i) => ({ id, url, outcome: i < down ? outcome : "ok" }));
+  let history: History = empty;
+  for (let day = 1; day <= 4; day++) {
+    const next = advance(history, String(day), day * 86400000, streams, readings(1, "404"));
+    assert(next);
+    history = next;
+  }
+  const [failure] = history.failures;
+  assert.equal(failure.missing, 4);
+  assert(!eligible(failure));
+  const postponed = advance(history, "5", 5 * 86400000, streams, readings(1, "deferred"));
+  assert.deepEqual(postponed?.failures, [failure]);
+  assert.equal(advance(history, "5", 5 * 86400000, streams, readings(2, "404")), null);
 });
 test("recheck a missing stream before suggesting archival and preserve decisions", async () => {
   const history = sequence(["410", "404", "404", "410"]);
