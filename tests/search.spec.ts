@@ -108,3 +108,14 @@ test("filtered results lead to a usable standalone station page", async ({ page,
   await page.locator(".back").click();
   await expect(page.getByRole("searchbox")).toBeVisible();
 });
+
+test("the active preset stands out in high contrast mode", async ({ page, browserName }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/?preset=24");
+  const inactive = page.locator('[data-preset="all"]');
+  const color = await inactive.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const active = page.locator('[data-preset="24"]');
+  await expect(active).not.toHaveCSS("background-color", color);
+  // Without this, Chromium hides the text behind a box in the page color.
+  if (browserName !== "webkit") await expect(active).toHaveCSS("forced-color-adjust", "none");
+});

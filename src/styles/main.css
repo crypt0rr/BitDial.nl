@@ -392,6 +392,14 @@ input[type="checkbox"] {
 .presets [aria-pressed="true"] span {
   color: inherit;
 }
+@media (forced-colors: active) {
+  .presets [aria-pressed="true"] {
+    /* Chromium otherwise draws a box in the page color behind the text. */
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
+}
 .sorting {
   font-size: 13px;
   gap: 17px;
