@@ -323,6 +323,24 @@ test("playback errors leave copy and download available", async ({ page, baseURL
   await expect(row.locator("a[download]")).toBeVisible();
 });
 
+test("a slow start keeps connecting before the player gives up", async ({ page, baseURL }) => {
+  await page.clock.install();
+  // Leave the stream request unanswered, like a browser that is still buffering.
+  await page.route("**/*", (route) => {
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+  });
+  await page.goto("/");
+  await page.locator(".listen").first().click();
+  const state = page.locator("#playing-state");
+  await expect(state).toHaveText("Connecting…");
+  await page.clock.runFor(75_000);
+  await expect(state).toContainText("Still connecting");
+  await expect(page.locator("audio")).toHaveCount(1);
+  await page.clock.runFor(20_000);
+  await expect(state).toContainText("Copy URL");
+  await expect(page.locator("audio")).toHaveCount(0);
+});
+
 test("search and sort wait for the URL state and handlers before accepting input", async ({ page }) => {
   const gate = Promise.withResolvers<void>();
   await page.route("**/_astro/*.js", async (route) => {
