@@ -27,7 +27,7 @@ The initial catalog comes from the supplied Lossless-Radio playlist. Genre and c
 
 ## Test a pull request
 
-After [local setup](README.md#run-locally), install Chromium once and run the checks from the repository root.
+After [local setup](README.md#run-locally), install FFmpeg with your package manager and make sure `ffmpeg` is on your PATH. Audio tests generate synthetic signals locally. Install Chromium once and run the checks from the repository root.
 
 ```sh
 npx playwright install chromium

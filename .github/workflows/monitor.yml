@@ -10,7 +10,7 @@ jobs:
   probe:
     if: github.ref == 'refs/heads/main' && vars.MONITOR_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
       issues: read
@@ -19,10 +19,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - name: Install FFmpeg for audio checks
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: node scripts/report.ts prepare
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Check availability and read audio format metadata
+      - name: Check availability, audio signal and format
         run: node scripts/scan.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

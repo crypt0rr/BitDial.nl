@@ -96,7 +96,7 @@ Enable GitHub Issues and add these [repository variables](https://github.com/cry
 Enable Issues. GitHub makes [issue templates](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/configuring-issue-templates-for-your-repository) and [issue event workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issues) available from the default branch. The form works independently of the optional checker.
 
 1. Review the submitted address against the broadcaster's information. Check for credentials, temporary links, regional restrictions and the correct replacement ID. Apply `check-stream` only after review. Opening or editing an issue alone never starts a request.
-2. The checker uses the issue text from the label event. Before contacting a stream, it checks for duplicates and invalid targets. A duplicate URL report identifies the published or archived stream. A naming conflict report identifies which station already uses the name, filename or stream ID. For a distinct channel, add the channel name to **Station name** and reapply the label. It validates public destinations on redirects and reads FLAC format metadata. If the result is supported, it prepares one station JSON change and runs `npm run validate` against it.
+2. The checker uses the issue text from the label event. Before contacting a stream, it checks for duplicates and invalid targets. A duplicate URL report identifies the published or archived stream. A naming conflict report identifies which station already uses the name, filename or stream ID. For a distinct channel, add the channel name to **Station name** and reapply the label. It validates public destinations on redirects and checks both FLAC metadata and the [audio signal](#audio-signal-checks). If the format is supported and the audio check passes, it prepares one station JSON change and runs `npm run validate` against it.
 3. After validation, a separate job reconstructs the station file from the approved form and measured format. It confirms the file matches the validated edit and checks that `main` and the issue are still current. The App opens a PR from a `bitdial-suggestion/` branch and the checker replies on the issue with the PR number.
 4. Review the [catalog fields](../CONTRIBUTING.md#editing-stations), verify the submitted website and metadata, and check restrictions in **Additional details**. Older forms still work, but their notes are never imported. Wait for the PR checks and human approval. The workflow never merges. Merging the PR closes the suggestion issue.
 
@@ -110,7 +110,7 @@ New stations start with unknown editorial fields. Replacements retain the stream
 
 ## Reading the scheduled report
 
-The monitor checks published URLs from `main` at 00:17, 06:17, 12:17 and 18:17 UTC. Manual runs use the same checks. PR validation uses synthetic headers only.
+The monitor checks published URLs from `main` at 00:17, 06:17, 12:17 and 18:17 UTC. Manual runs use the same checks. PR validation uses synthetic fixtures without contacting broadcasters.
 
 The monitor records the scan start time and workflow run ID in the artifact. Streaks use scan time, even if reporting is delayed. Older artifacts and duplicate observations cannot advance the counts. Existing tracking issues gain a timestamp on the next accepted scan.
 
@@ -129,6 +129,23 @@ Mismatches and unverified formats produce an Actions warning. They never trigger
 
 The **Browser playback changes** section flags successful HTTPS checks when a redirect to HTTP appears or disappears. Verify from another location before updating `redirectsToHttp` in the station file. These advisories leave format counts unchanged and never trigger a PR on their own.
 
+### Audio signal checks
+
+The suggestion and monitor jobs install FFmpeg on the runner. No Cloudflare settings, extra secrets or new GitHub permissions are needed. Both jobs reuse the checked HTTP response, including the original FLAC header. FFmpeg reads only from a pipe with a fixed native FLAC or Ogg demuxer. The probe allows 15 seconds for connection and identification, 45 seconds total per attempt and up to 40 MiB of input. It discards audio after analysis. Only structured results go to the publisher.
+
+For each supported stream, the checker measures 20 seconds of decoded audio. The analysis uses 48 kHz PCM and preserves separate channels. Format verification still uses the source header. The Actions summary reports RMS and peak levels in dBFS and the longest continuous silence. A signal can be music, speech or noise. A passing check cannot establish what is playing or guarantee uninterrupted playback.
+
+- **Silent** means every channel stayed below −60 dBFS for at least 18 consecutive seconds. Very quiet material can trigger a false positive.
+- **Stalled** means no data arrived after connection or the sample ended early or timed out.
+- **Undecodable** means the decoder received data after the FLAC header but could not produce audio.
+- **Unverified** means the format could not be sampled. Review the format warning separately.
+
+A failed audio check gets one more attempt after at least 60 seconds. Scheduled scans batch retries after the first pass, keeping four workers and one request per original host. A suggestion needs a complete sample with a detected signal to open a PR. If a quiet passage caused a warning, check playback independently and reapply `check-stream`.
+
+Three consecutive runs with the same confirmed audio fault open or update one **BitDial audio signal needs review** issue. It closes when no qualifying faults remain. The first accepted audio scan starts a seven-day observation period for audio archive proposals. Review the levels during this period, particularly for classical and ambient streams. Existing HTTP monitoring continues independently.
+
+After that period, five consecutive confirmed observations of the same fault spanning at least 24 hours qualify for an archive PR under the [existing archive controls](#archive-proposals). Earlier observations count. Recovery, a changed URL, a different failure or a gap over 12 hours resets the audio streak. Restricted streams stay under manual review. Incomplete scans, widespread outages and audio failures affecting at least a quarter of the catalog pause escalation. No automated removal is merged.
+
 ### Format change proposals
 
 With `FORMAT_PROPOSALS=true`, the monitor proposes a change after at least **29 consecutive identical observations spanning seven days**. The first reading starts the clock. Report-only observations count toward the threshold. A gap longer than 12 hours, an unavailable or unreadable response, a changed URL, a revised catalog format or a different observation restarts the streak. Incomplete scans and widespread outages pause processing.
@@ -137,4 +154,4 @@ Each proposal updates only the affected stream’s supported FLAC fields and ver
 
 ### Archive proposals
 
-Five consecutive 404/410 checks over at least 24 hours qualify for a proposal after confirmation. Restricted feeds and ambiguous failures require review. Incomplete scans and widespread failures pause escalation. On each complete scan that passes the outage checks, enabled archive automation closes its stale PRs after recovery, URL replacement, a new restriction or a broken 404/410 streak. This also covers recoveries while proposals were disabled. Deferred checks preserve the previous decision. Closing a proposal manually suppresses it for that streak. Closing the tracking issue resets history. See the [website plan](../PLAN.md) for the selection rules and review policy.
+Five consecutive 404/410 checks over at least 24 hours qualify for a proposal after confirmation. Restricted feeds and ambiguous failures require review. Incomplete scans and widespread failures pause escalation. On each complete scan that passes the outage checks, enabled archive automation closes its stale PRs after recovery, URL replacement, a new restriction or a broken HTTP or audio failure streak. This also covers recoveries while proposals were disabled. Deferred checks preserve the previous decision. Closing a proposal manually suppresses it for that streak. Closing the tracking issue resets history. See the [website plan](../PLAN.md) for the selection rules and review policy.

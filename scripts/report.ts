@@ -2,10 +2,19 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { presets, type Stream } from "../src/lib/catalog.ts";
 import { differences } from "./audio-format.ts";
+import { audioFailure } from "./audio-signal.ts";
 import { readCatalog } from "./catalog.ts";
 import { proposedFormat } from "./format-changes.ts";
 import { createStationPull, type Pull, repository } from "./github.ts";
-import { advance, eligible, formatReport, type History, historySchema, scanSchema } from "./monitor.ts";
+import {
+  advance,
+  eligible,
+  formatReport,
+  type History,
+  historySchema,
+  scanSchema,
+  signalReport,
+} from "./monitor.ts";
 
 export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: unknown) {
   const {
@@ -52,7 +61,8 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   const next: History | null = retry ? history : advance(history, run, now, streams, results);
   const state = next ?? history;
   const formats = formatReport(streams, results);
-  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${formats.markdown}\n`);
+  if (env.GITHUB_STEP_SUMMARY)
+    appendFileSync(env.GITHUB_STEP_SUMMARY, `${formats.markdown}\n\n${signalReport(results)}\n`);
   if (formats.mismatches || formats.unknown) {
     console.log(
       `::warning title=Stream format review::Mismatched formats ${formats.mismatches} · Unverified formats ${formats.unknown}. See the run summary.`,
@@ -72,6 +82,10 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   lines.push(
     `Archive proposals ${archiveEnabled ? "enabled" : "off"} · Format proposals ${formatEnabled ? "enabled" : "off"}. Human approval required.`,
   );
+  if (state.audioStarted !== undefined && now - state.audioStarted < 7 * day)
+    lines.push(
+      `Audio archive proposals are in observation mode until ${new Date(state.audioStarted + 7 * day).toISOString()}.`,
+    );
   const changes = state.changes ?? [];
   for (const c of changes)
     lines.push(
@@ -83,7 +97,12 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   for (const f of recovered) lines.push(`Recovered or replaced — ${f.id}`);
   for (const f of state.failures) {
     const regional = entries.find((e) => e.stream.id === f.id)?.stream.restriction;
-    const action = eligible(f) && !regional ? "Archive candidate" : now - f.first >= day ? "Review" : "Retry";
+    const action =
+      eligible(f, state.audioStarted) && !regional
+        ? "Archive candidate"
+        : now - f.first >= day
+          ? "Review"
+          : "Retry";
     lines.push(
       `- **${action}** · ${f.id} · ${f.outcome} · ${f.count} ${f.count === 1 ? "check" : "checks"} since ${new Date(f.first).toISOString()}`,
     );
@@ -101,6 +120,26 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
       body,
     });
   };
+  // Keep one actionable issue across stations. Never close it on a partial scan.
+  if (next) {
+    const alertTitle = "BitDial audio signal needs review";
+    const alert = issues.find((i) => i.title === alertTitle);
+    const affected = next.failures.filter((f) => audioFailure(f.outcome) && f.count >= 3);
+    if (affected.length) {
+      const body = [
+        "Please check playback and regional restrictions before considering an archive.",
+        ...affected.map(
+          (f) =>
+            `- **${f.id}** · ${f.outcome} · ${f.count} consecutive checks since ${new Date(f.first).toISOString()}`,
+        ),
+        `[Audio measurements](https://github.com/${repo}/actions/runs/${run})`,
+      ].join("\n");
+      await api(alert ? `issues/${alert.number}` : "issues", alert ? "PATCH" : "POST", {
+        title: alertTitle,
+        body,
+      });
+    } else if (alert) await api(`issues/${alert.number}`, "PATCH", { state: "closed" });
+  }
   const requested = env.ARCHIVE_PROPOSALS === "true" || env.FORMAT_PROPOSALS === "true";
   if (!next || !requested) {
     if (next) delete next.proposalsPending;
@@ -156,7 +195,9 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   if (archiveEnabled) {
     // A recovery can happen while proposals are disabled. Reconcile all marked archive
     // PRs against the current streak, including those created before streak-based branches.
-    const candidates = new Map(state.failures.filter(eligible).map((f) => [f.id, f]));
+    const candidates = new Map(
+      state.failures.filter((f) => eligible(f, state.audioStarted)).map((f) => [f.id, f]),
+    );
     const retained = new Map<string, Pull>();
     const blocked = new Set<string>();
     for (const pr of pulls) {
@@ -194,6 +235,9 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
       }
       const branch = `bitdial-archive/${f.id}/${f.missingSince}/${run}`;
       const message = `Archive unavailable stream ${f.id}`;
+      const evidence = audioFailure(f.outcome)
+        ? `${f.count} consecutive audio checks reported **${f.outcome}** since ${new Date(f.first).toISOString()}. [Inspect the latest measurements](https://github.com/${repo}/actions/runs/${run}) and verify playback independently.`
+        : `${f.missing} consecutive 404/410 results since ${new Date(f.missingSince).toISOString()}. Latest HTTP ${f.outcome}.`;
       const affected = presets
         .filter((p) => p.matches(entry.stream))
         .map((p) => p.file)
@@ -202,11 +246,16 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
         entry,
         branch,
         message,
-        `<!-- bitdial:${f.id} -->\n${f.missing} consecutive 404/410 results since ${new Date(f.missingSince).toISOString()}. Latest HTTP ${f.outcome}.\n\nAffected playlists — ${affected}. Check for a replacement URL or regional restriction before approving.`,
+        `<!-- bitdial:${f.id} -->\n${evidence}\n\nAffected playlists — ${affected}. Check for a replacement URL or regional restriction before approving.`,
         {
           ...entry.stream,
           status: "archived",
-          archive: { date: new Date(now).toISOString().slice(0, 10), reason: `Repeated HTTP ${f.outcome}` },
+          archive: {
+            date: new Date(now).toISOString().slice(0, 10),
+            reason: audioFailure(f.outcome)
+              ? `Repeated audio check failures (${f.outcome})`
+              : `Repeated HTTP ${f.outcome}`,
+          },
         },
       );
     }
