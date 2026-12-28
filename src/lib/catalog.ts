@@ -21,7 +21,18 @@ const text = z
   .max(160)
   .regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u)
   .refine((v) => v.trim() === v);
-const link = z.string().max(2048).refine(publicURL, "Expected public HTTP(S) URL");
+// Broadcasters can issue temporary signed redirects. Only check query names on links we publish.
+const link = z
+  .string()
+  .max(2048)
+  .refine(
+    (value) =>
+      publicURL(value) &&
+      ![...new URL(value).searchParams.keys()].some((key) =>
+        /token|password|signature|secret|auth|^key$|api[-_]?key/i.test(key),
+      ),
+    "Expected a public HTTP(S) URL without credentials or private query parameters",
+  );
 const date = z.iso.date();
 const bitrate = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("variable") }),

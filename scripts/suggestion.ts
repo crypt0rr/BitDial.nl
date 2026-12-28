@@ -2,14 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
-import {
-  presets,
-  publicURL,
-  published,
-  type Station,
-  stationSchema,
-  streamSchema,
-} from "../src/lib/catalog.ts";
+import { presets, published, type Station, stationSchema, streamSchema } from "../src/lib/catalog.ts";
 import { folder, readStations } from "./catalog.ts";
 import { probe, type Result, resultSchema } from "./monitor.ts";
 
@@ -63,12 +56,6 @@ function tags(value = "") {
   return [...unique.values()];
 }
 
-function hasPrivateQuery(url: URL) {
-  return [...url.searchParams.keys()].some((key) =>
-    /token|password|signature|secret|auth|^key$|api[-_]?key/i.test(key),
-  );
-}
-
 const metadataSchema = stationSchema.omit({ name: true, streams: true });
 
 function slug(name: string) {
@@ -101,14 +88,12 @@ export async function suggest(
         "Please use the station suggestion form and keep the station name and URL on separate single lines.",
     };
   const { name, url, replaces } = input;
-  if (url.length > 2048 || !publicURL(url))
-    return { message: "Please provide a public HTTP or HTTPS stream URL without credentials." };
-  const address = new URL(url);
-  if (hasPrivateQuery(address))
+  if (!streamSchema.shape.url.safeParse(url).success)
     return {
       message:
-        "This link may contain a private key or token. Please remove it and supply a permanent public URL.",
+        "Please provide a permanent public HTTP or HTTPS stream URL without credentials, private keys or tokens.",
     };
+  const address = new URL(url);
 
   const stations = [...files.keys()];
   const matches = stations.flatMap((station) =>
@@ -179,16 +164,14 @@ export async function suggest(
       return { message: "Use a two-letter country code such as NL or leave Country blank." };
     if (field === "website")
       return {
-        message: "Provide a public HTTP or HTTPS website without credentials or leave Website blank.",
+        message:
+          "Provide a public HTTP or HTTPS website without credentials or tokens, or leave Website blank.",
       };
     return {
       message:
         "Check Genres, Languages and Network. Use short single-line values and separate tags with commas. Avoid vertical bars in tags.",
     };
   }
-  if (metadata.data.website && hasPrivateQuery(new URL(metadata.data.website)))
-    return { message: "Remove private tokens from the station website or leave Website blank." };
-
   const {
     outcome,
     format,

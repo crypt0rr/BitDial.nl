@@ -69,3 +69,28 @@ test("import distribution and exact preset boundaries", () => {
     /^#EXTM3U\r\n#EXTINF:-1,München \(Germany only\)/,
   );
 });
+
+test("publication links reject credential parameters without disclosing their values", () => {
+  for (const key of ["ToKeN", "X-Amz-Signature", "api_Key", "access%5Ftoken", "password", "auth"]) {
+    const url = `https://radio.example.org/live?station=2&${key}=synthetic-value`;
+    assert(publicURL(url), "temporary redirect URLs remain eligible for destination checks");
+    const result = stationSchema.safeParse({
+      ...station,
+      website: url,
+      streams: [{ ...stream, url, bitrate: { mode: "typical", kbps: 900, source: url } }],
+    });
+    assert(!result.success);
+    assert.deepEqual(
+      result.error.issues.map((i) => i.path.join(".")),
+      ["website", "streams.0.url", "streams.0.bitrate.source"],
+    );
+    assert.doesNotMatch(result.error.message, /synthetic-value/);
+  }
+  for (const url of ["https://radio.example.org/live", "https://radio.example.org/?station=2&format=flac"]) {
+    stationSchema.parse({
+      ...station,
+      website: url,
+      streams: [{ ...stream, url, bitrate: { mode: "typical", kbps: 900, source: url } }],
+    });
+  }
+});

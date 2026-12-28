@@ -257,3 +257,15 @@ test("new URLs identify name, filename and stream ID conflicts before probing", 
   assert.match(idOnly.message, /SECTOR Next.*stream ID `sector-radio-flac`/);
   assert.doesNotMatch(idOnly.message, /filename/);
 });
+
+test("sensitive query parameters get field-specific feedback before probing", async () => {
+  const sensitive = `${url}?API-Key=synthetic-value`;
+  for (const [body, field] of [
+    [form("New", sensitive), "stream URL"],
+    [form("New", url, undefined, { Website: sensitive }), "website"],
+  ]) {
+    const result = await suggest(body, files, async () => assert.fail("unexpected request"));
+    assert(result.message.includes(field));
+    assert.doesNotMatch(result.message, /synthetic-value/);
+  }
+});
