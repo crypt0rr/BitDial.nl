@@ -122,7 +122,7 @@ export function advance(history: History, run: string, now: number, streams: Str
 }
 
 // Resolve and validate at connection time, including each redirect. Never reuse sockets.
-function requestMetadata(url: URL, signal: AbortSignal) {
+export function requestMetadata(url: URL, signal: AbortSignal) {
   return new Promise<IncomingMessage>((resolve, reject) => {
     const get = url.protocol === "https:" ? httpsGet : httpGet;
     get(
@@ -145,7 +145,10 @@ function requestMetadata(url: URL, signal: AbortSignal) {
         },
       },
       resolve,
-    ).on("error", reject);
+    )
+      .on("error", reject)
+      // Node only emits "close" for an unrequested 101 Switching Protocols reply.
+      .on("close", () => reject(new Error("Connection closed without a response")));
   });
 }
 export function classify(status: number, mime: string) {

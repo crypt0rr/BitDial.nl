@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import type { IncomingMessage } from "node:http";
+import { type AddressInfo, createServer } from "node:net";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { readCatalog } from "../scripts/catalog.ts";
@@ -10,6 +12,7 @@ import {
   historySchema,
   probe,
   type Result,
+  requestMetadata,
   scan,
 } from "../scripts/monitor.ts";
 
@@ -82,6 +85,24 @@ test("response headers, redirects, access errors and backoff with simulated resp
   const history = sequence(["limited"]);
   history.failures[0].retryAt = Date.now() + 10000;
   assert.equal((await scan([s], history, async () => assert.fail()))[0].outcome, "deferred");
+});
+test("an unrequested protocol switch fails one stream, not the scan", { timeout: 5000 }, async (t) => {
+  const server = createServer((socket) => {
+    socket.on("error", () => {});
+    socket.once("data", () =>
+      socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: websocket\r\n\r\n"),
+    );
+  }).listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const local = new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+  const results = await scan([s], empty, (stream) =>
+    probe(stream, (_url, signal) => requestMetadata(local, signal)),
+  );
+  assert.deepEqual(
+    results.map((r) => r.outcome),
+    ["error"],
+  );
 });
 test("recheck a missing stream before suggesting archival and preserve decisions", async () => {
   const history = sequence(["410", "404", "404", "410"]);
