@@ -32,6 +32,14 @@
 
 The homepage may contain four [Cloudflare Search for Agents](https://developers.cloudflare.com/ai-search/how-to/search-for-agents/) meta tags. The verifier accepts the original HTML or one exact block immediately before the homepage canonical link. All other homepage bytes, the sitemap and the playlists must match the build. If Cloudflare changes the block, compare the response against the build artifact and review the new tags before updating the verifier and its tests.
 
+### Roll back a release
+
+1. Set `DEPLOY_ENABLED` to `false`. Otherwise the next merge publishes the faulty revision again.
+2. In Cloudflare, open **Workers & Pages → bitdial → Deployments**. Open the menu next to the last good version and select **Rollback**. A [version](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) contains all pages and playlists, so no build is needed.
+3. Revert the faulty commit through a PR. After the merge, set `DEPLOY_ENABLED` to `true` and run **Validate and deploy** on `main`.
+
+Re-running the workflow of an older release does not publish it. The release check only accepts the latest revision of `main` and reports **Not deployed** for any other.
+
 ### Optional www redirect
 
 Once the root site works, configure `www.bitdial.nl` in the same zone. Check for an existing `www` record first. For an unused redirect-only hostname, add a **proxied** A record named `www` pointing to the [placeholder address](https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/) `192.0.2.0`.
