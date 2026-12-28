@@ -29,7 +29,7 @@ jobs:
       - name: Validate workflow files
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Validate Renovate
-        run: npm exec --yes --package=renovate@45.54.6 -- renovate-config-validator --strict
+        run: docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --workdir /repo renovate/renovate:45.54.6@sha256:44438e260bfb273a4cadea167296ab6fb58c0ce9803c11bd908332c1791a3edd renovate-config-validator --strict
       - run: npx playwright install --with-deps chromium
       - run: npm run validate
       - run: npx wrangler deploy --dry-run
