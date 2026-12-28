@@ -52,14 +52,12 @@ export const historySchema = z.strictObject({
 });
 export type History = z.infer<typeof historySchema>;
 const day = 86400000;
+// Only a repeated definitive fault leads to an archive proposal: a missing stream or one audio fault.
+const definitive = ({ outcome }: { outcome: Result["outcome"] }) =>
+  outcome === "404" || outcome === "410" ? "missing" : audioFailure(outcome) ? outcome : undefined;
 export function eligible(f: z.infer<typeof failure>, audioStarted?: number) {
-  if (audioFailure(f.outcome))
-    return (
-      audioStarted !== undefined &&
-      f.last - audioStarted >= 7 * day &&
-      f.count >= 5 &&
-      f.last - f.first >= day
-    );
+  if (audioFailure(f.outcome) && !(audioStarted !== undefined && f.last - audioStarted >= 7 * day))
+    return false;
   return f.missing >= 5 && f.last - f.missingSince >= day;
 }
 
@@ -86,18 +84,21 @@ export function advance(history: History, run: string, now: number, streams: Str
       if (old) failures.push(old);
       continue;
     }
-    const missing = r.outcome === "404" || r.outcome === "410";
-    const sameAudio = old && audioFailure(r.outcome) && old.outcome === r.outcome && now - old.last <= maxGap;
+    // first and count cover every failed check. missing and missingSince cover the latest definitive fault.
+    const fault = definitive(r);
     const streak =
-      sameAudio || (old && !audioFailure(r.outcome) && !audioFailure(old.outcome)) ? old : undefined;
+      old && fault && definitive(old) === fault && (fault === "missing" || now - old.last <= maxGap)
+        ? old
+        : undefined;
     failures.push({
       ...r,
-      first: streak?.first ?? now,
-      proposal: sameAudio || (missing && old?.missing) ? old?.proposal : undefined,
+      first: old?.first ?? now,
       last: now,
-      count: (streak?.count ?? 0) + 1,
-      missing: missing ? (old?.missing ?? 0) + 1 : 0,
-      missingSince: missing && old?.missing ? old.missingSince : sameAudio ? old.first : now,
+      count: (old?.count ?? 0) + 1,
+      // Earlier versions kept the number of equal audio faults in count only.
+      missing: fault ? (streak ? streak.missing || streak.count : 0) + 1 : 0,
+      missingSince: streak?.missingSince ?? now,
+      proposal: streak?.proposal,
     });
   }
   return {

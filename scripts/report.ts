@@ -124,13 +124,13 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   if (next) {
     const alertTitle = "BitDial audio signal needs review";
     const alert = issues.find((i) => i.title === alertTitle);
-    const affected = next.failures.filter((f) => audioFailure(f.outcome) && f.count >= 3);
+    const affected = next.failures.filter((f) => audioFailure(f.outcome) && f.missing >= 3);
     if (affected.length) {
       const body = [
         "Please check playback and regional restrictions before considering an archive.",
         ...affected.map(
           (f) =>
-            `- **${f.id}** · ${f.outcome} · ${f.count} consecutive checks since ${new Date(f.first).toISOString()}`,
+            `- **${f.id}** · ${f.outcome} · ${f.missing} consecutive checks since ${new Date(f.missingSince).toISOString()}`,
         ),
         `[Audio measurements](https://github.com/${repo}/actions/runs/${run})`,
       ].join("\n");
@@ -236,7 +236,7 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
       const branch = `bitdial-archive/${f.id}/${f.missingSince}/${run}`;
       const message = `Archive unavailable stream ${f.id}`;
       const evidence = audioFailure(f.outcome)
-        ? `${f.count} consecutive audio checks reported **${f.outcome}** since ${new Date(f.first).toISOString()}. [Inspect the latest measurements](https://github.com/${repo}/actions/runs/${run}) and verify playback independently.`
+        ? `${f.missing} consecutive audio checks reported **${f.outcome}** since ${new Date(f.missingSince).toISOString()}. [Inspect the latest measurements](https://github.com/${repo}/actions/runs/${run}) and verify playback independently.`
         : `${f.missing} consecutive 404/410 results since ${new Date(f.missingSince).toISOString()}. Latest HTTP ${f.outcome}.`;
       const affected = presets
         .filter((p) => p.matches(entry.stream))

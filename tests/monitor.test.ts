@@ -100,10 +100,10 @@ test("audio streaks require matching faults, five checks, a day and the seven-da
       -8 * 86400000,
     ),
   );
-  assert.equal(sequence(["silent", "stalled", "undecodable"]).failures[0].count, 1);
+  assert.equal(sequence(["silent", "stalled", "undecodable"]).failures[0].missing, 1);
   // GitHub often leaves 12 to 29 hours between scheduled runs.
-  assert.equal(sequence(["silent", "silent", "silent"], 29 * 3600000).failures[0].count, 3);
-  assert.equal(sequence(["silent", "silent"], 37 * 3600000).failures[0].count, 1);
+  assert.equal(sequence(["silent", "silent", "silent"], 29 * 3600000).failures[0].missing, 3);
+  assert.equal(sequence(["silent", "silent"], 37 * 3600000).failures[0].missing, 1);
   assert.equal(sequence(["silent", "ok"]).failures.length, 0);
   const next = { ...s, id: "two" };
   assert.equal(
@@ -116,6 +116,24 @@ test("audio streaks require matching faults, five checks, a day and the seven-da
     ),
     null,
   );
+});
+
+test("a stream that keeps failing in different ways stays one failure", () => {
+  const [f] = sequence(["stalled", "error", "silent", "404", "stalled", "limited"]).failures;
+  assert.equal(f.count, 6);
+  assert.equal(f.first, 0);
+  assert.equal(f.missing, 0);
+  // Only the latest unbroken fault counts toward an archive proposal.
+  const [g] = sequence(["error", "silent", "silent", "error", "stalled", "stalled"]).failures;
+  assert.deepEqual([g.count, g.missing, g.missingSince], [6, 2, 4 * sixHours]);
+});
+
+test("an audio streak that an earlier version recorded keeps its archive proposal", () => {
+  const history = sequence(["silent", "silent", "silent", "silent", "silent"]);
+  // Those versions left missing at zero for audio faults.
+  Object.assign(history.failures[0], { missing: 0, proposal: 7 });
+  const next = advance(history, "new", 5 * sixHours, [s], [{ id: s.id, url: s.url, outcome: "silent" }]);
+  assert.deepEqual([next?.failures[0].missing, next?.failures[0].proposal], [6, 7]);
 });
 
 test("audio retries are batched and one bad sample cannot trigger escalation", async () => {
