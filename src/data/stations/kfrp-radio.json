@@ -1,0 +1,27 @@
+{
+  "name": "KFRP Radio",
+  "genres": ["Hip-Hop", "Rap"],
+  "languages": [],
+  "country": "US",
+  "website": "https://kfrp.live",
+  "streams": [
+    {
+      "id": "kfrp-radio-flac",
+      "url": "https://radio.kfrp.live/listen/kfrp_radio/radio-high-res.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 24,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
