@@ -71,3 +71,40 @@ test("mismatch diagnostics identify the edge and byte offset without printing pa
   assert.match(message, /attempt 1.*byte 3.*test-AMS.*HIT.*test-tag/);
   assert.doesNotMatch(message, /abx/);
 });
+
+test("only the exact Search for Agents block before the homepage canonical link is optional", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  t.mock.method(console, "log", () => {});
+  const head = "<html><head><title>Hi–Res</title>";
+  const tail = '<link rel="canonical" href="https://bitdial.nl/"></head><body>69 stations</body></html>';
+  const tags = [
+    '<meta name="agent:instructions" content="Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown.">',
+    '<meta name="agent:endpoint" content="https://bitdial.nl/.well-known/search?q={query}">',
+    '<meta name="agent:method" content="GET">',
+    '<meta name="agent:documentation" content="https://developers.cloudflare.com/ai-search/how-to/search-for-agents/">',
+  ].join("");
+  const original = head + tail;
+  const injected = head + tags + tail;
+  const check = (html: string, path = "/") =>
+    verifyAsset(
+      path,
+      Buffer.from(original),
+      async () => new Response(html),
+      async () => {},
+    );
+  await check(original);
+  await check(injected);
+  for (const changed of [
+    injected.replace("GET", "POST"),
+    injected.replace("bitdial.nl/.well-known", "example.org/.well-known"),
+    injected.replace(/<meta name="agent:method"[^>]+>/, ""),
+    head + tags + tags + tail,
+    original + tags,
+    injected.replace("69 stations", "47 stations"),
+    injected.replace("Hi–Res", "Changed"),
+    `${head}<meta name="agent:other" content="extra">${tags}${tail}`,
+  ])
+    await assert.rejects(check(changed), /Could not verify/);
+  for (const path of ["/sitemap.xml", "/playlists/Lossless-Radio.m3u"])
+    await assert.rejects(check(injected, path), /Could not verify/);
+});

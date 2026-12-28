@@ -6,6 +6,24 @@ const site = "https://bitdial.nl";
 const delays = [2000, 4000, 8000, 16000, 30000, 30000];
 const attempts = delays.length + 1;
 
+// Cloudflare Search for Agents may insert this exact block before the homepage canonical link.
+// Keep the comparison byte-based so every other change still fails verification.
+const searchTags = Buffer.from(
+  [
+    '<meta name="agent:instructions" content="Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown.">',
+    `<meta name="agent:endpoint" content="${site}/.well-known/search?q={query}">`,
+    '<meta name="agent:method" content="GET">',
+    '<meta name="agent:documentation" content="https://developers.cloudflare.com/ai-search/how-to/search-for-agents/">',
+  ].join(""),
+);
+
+function homepageBytes(received: Buffer) {
+  const canonical = received.indexOf(`<link rel="canonical" href="${site}/">`);
+  const start = canonical - searchTags.length;
+  if (start < 0 || !received.subarray(start, canonical).equals(searchTags)) return received;
+  return Buffer.concat([received.subarray(0, start), received.subarray(canonical)]);
+}
+
 export async function verifyAsset(
   path: string,
   expected: Buffer | ((bytes: Buffer) => boolean),
@@ -20,13 +38,14 @@ export async function verifyAsset(
         await response.body?.cancel();
         throw new Error(`HTTP ${response.status}`);
       }
-      const bytes = Buffer.from(await response.arrayBuffer());
+      const received = Buffer.from(await response.arrayBuffer());
+      const bytes = path === "/" ? homepageBytes(received) : received;
       const matches = typeof expected === "function" ? expected(bytes) : expected.equals(bytes);
       if (!matches) {
         const reason =
           typeof expected === "function"
             ? "Missing sitemap declaration"
-            : `Expected ${expected.length} bytes, received ${bytes.length}, first difference at byte ${firstDifference(expected, bytes)}`;
+            : `Expected ${expected.length} bytes, received ${received.length}, first difference in compared content at byte ${firstDifference(expected, bytes)}`;
         const details = ["cf-ray", "cf-cache-status", "etag"]
           .map((name) => `${name}=${response.headers.get(name) ?? "unknown"}`)
           .join(" ");
