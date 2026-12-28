@@ -154,17 +154,34 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
       return pr.number;
     });
   if (archiveEnabled) {
+    // A recovery can happen while proposals are disabled. Reconcile all marked archive
+    // PRs against the current streak, including those created before streak-based branches.
+    const candidates = new Map(state.failures.filter(eligible).map((f) => [f.id, f]));
+    const retained = new Map<string, Pull>();
+    const blocked = new Set<string>();
     for (const pr of pulls) {
-      if (pr.head.repo?.full_name !== repo || !pr.head.ref.startsWith("bitdial-archive/")) continue;
-      const match = pr.body?.match(/<!-- bitdial:([a-z0-9-]+) -->/);
-      if (match && recovered.some((f) => f.id === match[1])) await close(pr);
+      if (pr.user?.type !== "Bot" || pr.head.repo?.full_name !== repo) continue;
+      const match = /^bitdial-archive\/([a-z0-9-]+)\/(?:(\d+)\/)?\d+(?:-\d+)?$/.exec(pr.head.ref);
+      if (!match || !pr.body?.includes(`<!-- bitdial:${match[1]} -->`)) continue;
+      const [, id, since] = match;
+      const f = candidates.get(id);
+      const stream = streams.find((s) => s.id === id);
+      if (results.some((r) => r.id === id && r.outcome === "deferred")) {
+        blocked.add(id);
+        continue;
+      }
+      const sameStreak = f && (since ? Number(since) === f.missingSince : f.proposal === pr.number);
+      if (sameStreak && stream && stream.url === f.url && !stream.restriction) {
+        retained.set(id, pr);
+      } else {
+        if (!(await close(pr))) blocked.add(id);
+        if (f?.proposal === pr.number) delete f.proposal;
+      }
     }
-    for (const f of state.failures.filter(eligible)) {
+    for (const f of candidates.values()) {
       const entry = entries.find((e) => e.stream.id === f.id && e.stream.url === f.url);
-      if (!entry || entry.stream.restriction || f.retryAt) continue;
-      const existing = pulls.find(
-        (p) => p.head.repo?.full_name === repo && p.head.ref.startsWith(`bitdial-archive/${f.id}/`),
-      );
+      if (!entry || entry.stream.restriction || f.retryAt || blocked.has(f.id)) continue;
+      const existing = retained.get(f.id);
       if (existing) {
         f.proposal = existing.number;
         lines.push(existing.html_url);
@@ -175,7 +192,7 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
         lines.push(`Proposal #${f.proposal} already reviewed.`);
         continue;
       }
-      const branch = `bitdial-archive/${f.id}/${run}`;
+      const branch = `bitdial-archive/${f.id}/${f.missingSince}/${run}`;
       const message = `Archive unavailable stream ${f.id}`;
       const affected = presets
         .filter((p) => p.matches(entry.stream))

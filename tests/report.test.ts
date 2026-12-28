@@ -80,6 +80,7 @@ function setup(t: TestContext, ids = [a.id]) {
     if (op === "POST pulls") {
       const pr = {
         number: 100 + pulls.length,
+        user: { type: "Bot" },
         head: { ref: data.head, repo: { full_name: repo } },
         body: data.body,
         html_url: "https://example.org/pr",
@@ -154,6 +155,8 @@ test("failed close cannot discard a recovery", async (t) => {
   await assert.rejects(h.publish(readings()), /proposal operations/);
   assert.deepEqual(h.state().failures, []);
   assert.match(h.issue.body, /close #100/);
+  await h.publish(readings());
+  assert.equal(h.pulls.length, 0);
 });
 
 test("late reporting and A → B → A replays cannot inflate a missing streak", async (t) => {
@@ -190,4 +193,98 @@ test("format streak gaps are measured at scan time", async (t) => {
   h.env.GITHUB_RUN_ID = "6";
   await h.publish(results, start + 48 * hour + 1);
   assert.equal(h.state().changes?.[0].count, 1);
+});
+
+test("reconcile recoveries missed while disabled without touching unrelated PRs", async (t) => {
+  const h = setup(t);
+  await h.publish();
+  const pr = h.pulls[0];
+  h.pulls.push(
+    { ...pr, number: 201, head: { ...pr.head, repo: { full_name: "other/fork" } } },
+    { ...pr, number: 202, body: null },
+    { ...pr, number: 203, user: { type: "User" } },
+  );
+  h.env.ARCHIVE_PROPOSALS = "false";
+  h.env.GITHUB_RUN_ID = "5";
+  await h.publish(readings());
+  assert.equal(h.pulls.length, 4);
+  h.env.ARCHIVE_PROPOSALS = "true";
+  h.env.GITHUB_RUN_ID = "6";
+  await h.publish(readings());
+  assert.deepEqual(
+    h.pulls.map((p) => p.number),
+    [201, 202, 203],
+  );
+});
+
+test("paused and deferred scans preserve a PR, denial retires it, a fresh streak can propose", async (t) => {
+  const h = setup(t);
+  await h.publish();
+  const result = readings();
+  const target = result.find((r) => r.id === a.id);
+  assert(target);
+  h.env.GITHUB_RUN_ID = "5";
+  await h.publish([]);
+  h.env.GITHUB_RUN_ID = "6";
+  await h.publish(readings(streams.map((s) => s.id)));
+  h.env.GITHUB_RUN_ID = "7";
+  target.outcome = "deferred";
+  await h.publish(result);
+  assert.equal(h.pulls.length, 1);
+  h.env.GITHUB_RUN_ID = "8";
+  target.outcome = "denied";
+  await h.publish(result);
+  assert.equal(h.pulls.length, 0);
+  assert.equal(h.state().failures[0].proposal, undefined);
+  for (let i = 9; i <= 13; i++) {
+    h.env.GITHUB_RUN_ID = String(i);
+    await h.publish();
+  }
+  assert.equal(h.pulls.length, 1);
+  h.pulls.pop();
+  h.env.GITHUB_RUN_ID = "14";
+  await h.publish();
+  assert.equal(h.pulls.length, 0);
+});
+
+test("legacy archive PRs stay linked until the URL changes", async (t) => {
+  const h = setup(t);
+  await h.publish();
+  h.pulls[0].head.ref = `bitdial-archive/${a.id}/4`;
+  h.env.GITHUB_RUN_ID = "5";
+  await h.publish();
+  assert.equal(h.branches.size, 1);
+  const old = h.state();
+  old.failures[0].url = "https://radio.example.org/previous";
+  h.issue.body = `<!-- state:${Buffer.from(JSON.stringify(old)).toString("base64")} -->`;
+  h.env.GITHUB_RUN_ID = "6";
+  await h.publish();
+  assert.equal(h.pulls.length, 0);
+  assert.equal(h.state().failures[0].missing, 1);
+});
+
+test("a restriction retires an otherwise eligible archive PR", async (t) => {
+  const restricted = streams.find((s) => s.restriction);
+  if (!restricted) return t.skip("No regionally restricted streams in this catalog");
+  const h = setup(t, [restricted.id]);
+  h.pulls.push({
+    number: 101,
+    user: { type: "Bot" },
+    head: { ref: `bitdial-archive/${restricted.id}/${start}/3`, repo: { full_name: repo } },
+    body: `<!-- bitdial:${restricted.id} -->`,
+    html_url: "https://example.org/pr",
+  });
+  await h.publish();
+  assert.equal(h.pulls.length, 0);
+  assert.equal(h.branches.size, 0);
+});
+
+test("a failed proposal lookup can retry from the saved issue", async (t) => {
+  const h = setup(t);
+  h.fail.add("GET pulls");
+  await assert.rejects(h.publish(), /503/);
+  assert.equal(h.state().failures[0].missing, 5);
+  await h.publish();
+  assert.equal(h.pulls.length, 1);
+  assert.equal(h.state().failures[0].missing, 5);
 });

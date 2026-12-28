@@ -14,6 +14,7 @@ export function repository(repo: string, token: string) {
 }
 
 export type Pull = {
+  user: { type: string } | null;
   number: number;
   head: { ref: string; repo: { full_name: string } | null };
   body: string | null;

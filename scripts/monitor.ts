@@ -62,7 +62,7 @@ export function advance(history: History, run: string, now: number, streams: Str
     failures.push({
       ...r,
       first: old?.first ?? now,
-      proposal: old?.proposal,
+      proposal: missing && old?.missing ? old.proposal : undefined,
       last: now,
       count: (old?.count ?? 0) + 1,
       missing: missing ? (old?.missing ?? 0) + 1 : 0,
