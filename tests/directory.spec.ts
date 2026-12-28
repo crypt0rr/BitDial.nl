@@ -255,6 +255,8 @@ test("a refresh resumes the station, volume and mute until playback is stopped",
   await row.locator(".station-link").click();
   await expect(page.locator(".station-page")).toBeVisible();
   await expect(page.locator("#player")).toBeHidden();
+  // The page forgets the station when its script runs, so let that happen before the refresh.
+  await expect(page.locator(".listen").first()).toBeEnabled();
   await page.reload();
   await expect(page.locator(".listen").first()).toBeEnabled();
   await expect(page.locator("#player")).toBeHidden();
