@@ -169,3 +169,14 @@ test("unknown and withdrawn addresses lead back to the directory", async ({ page
   await page.getByRole("link", { name: "All radio stations" }).click();
   await expect(page.getByRole("searchbox")).toBeVisible();
 });
+
+test("search results and link previews get a square raster image", async ({ page, request }) => {
+  await page.goto("/");
+  const icon = await page.locator("link[rel=icon][type='image/png']").getAttribute("href");
+  await expect(page.locator("link[rel=apple-touch-icon]")).toHaveAttribute("href", icon ?? "");
+  await expect(page.locator("meta[property='og:image']")).toHaveAttribute("content", `${site}${icon}`);
+  const response = await request.get(icon ?? "");
+  expect(response.headers()["content-type"]).toBe("image/png");
+  const png = await response.body();
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([512, 512]);
+});
