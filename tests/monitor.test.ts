@@ -101,7 +101,9 @@ test("audio streaks require matching faults, five checks, a day and the seven-da
     ),
   );
   assert.equal(sequence(["silent", "stalled", "undecodable"]).failures[0].count, 1);
-  assert.equal(sequence(["silent", "silent"], 13 * 3600000).failures[0].count, 1);
+  // GitHub often leaves 12 to 29 hours between scheduled runs.
+  assert.equal(sequence(["silent", "silent", "silent"], 29 * 3600000).failures[0].count, 3);
+  assert.equal(sequence(["silent", "silent"], 37 * 3600000).failures[0].count, 1);
   assert.equal(sequence(["silent", "ok"]).failures.length, 0);
   const next = { ...s, id: "two" };
   assert.equal(

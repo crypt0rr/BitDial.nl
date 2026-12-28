@@ -6,7 +6,7 @@ import { z } from "zod";
 import { publicIP, publicURL, type Stream } from "../src/lib/catalog.ts";
 import { differences, formatSchema, readFormat } from "./audio-format.ts";
 import { audioFailure, audioFailures, decode, level, levelsSchema } from "./audio-signal.ts";
-import { changeSchema, trackChanges } from "./format-changes.ts";
+import { changeSchema, maxGap, trackChanges } from "./format-changes.ts";
 
 const outcome = z.enum([
   "ok",
@@ -87,8 +87,7 @@ export function advance(history: History, run: string, now: number, streams: Str
       continue;
     }
     const missing = r.outcome === "404" || r.outcome === "410";
-    const sameAudio =
-      old && audioFailure(r.outcome) && old.outcome === r.outcome && now - old.last <= day / 2;
+    const sameAudio = old && audioFailure(r.outcome) && old.outcome === r.outcome && now - old.last <= maxGap;
     const streak =
       sameAudio || (old && !audioFailure(r.outcome) && !audioFailure(old.outcome)) ? old : undefined;
     failures.push({

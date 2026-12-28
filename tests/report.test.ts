@@ -200,10 +200,10 @@ test("format streak gaps are measured at scan time", async (t) => {
   format.sampleRate = 48001;
   await h.publish(results, start + 24 * hour);
   h.env.GITHUB_RUN_ID = "5";
-  await h.publish(results, start + 36 * hour);
+  await h.publish(results, start + 60 * hour);
   assert.equal(h.state().changes?.[0].count, 2);
   h.env.GITHUB_RUN_ID = "6";
-  await h.publish(results, start + 48 * hour + 1);
+  await h.publish(results, start + 96 * hour + 1);
   assert.equal(h.state().changes?.[0].count, 1);
 });
 

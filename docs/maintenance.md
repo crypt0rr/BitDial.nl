@@ -110,7 +110,7 @@ New stations start with unknown editorial fields. Replacements retain the stream
 
 ## Reading the scheduled report
 
-The monitor checks published URLs from `main` at 00:17, 06:17, 12:17 and 18:17 UTC. Manual runs use the same checks. PR validation uses synthetic fixtures without contacting broadcasters.
+The monitor is scheduled to check published URLs from `main` at 00:17, 06:17, 12:17 and 18:17 UTC. GitHub can start a run hours late or drop it, so expect two to four checks a day. Manual runs use the same checks. PR validation uses synthetic fixtures without contacting broadcasters.
 
 The monitor records the scan start time and workflow run ID in the artifact. Streaks use scan time, even if reporting is delayed. Older artifacts and duplicate observations cannot advance the counts. Existing tracking issues gain a timestamp on the next accepted scan.
 
@@ -144,11 +144,11 @@ A failed audio check gets one more attempt after at least 60 seconds. Scheduled 
 
 Three consecutive runs with the same confirmed audio fault open or update one **BitDial audio signal needs review** issue. It closes when no qualifying faults remain. The first accepted audio scan starts a seven-day observation period for audio archive proposals. Review the levels during this period, particularly for classical and ambient streams. Existing HTTP monitoring continues independently.
 
-After that period, five consecutive confirmed observations of the same fault spanning at least 24 hours qualify for an archive PR under the [existing archive controls](#archive-proposals). Earlier observations count. Recovery, a changed URL, a different failure or a gap over 12 hours resets the audio streak. Restricted streams stay under manual review. Incomplete scans, widespread outages and audio failures affecting at least a quarter of the catalog pause escalation. No automated removal is merged.
+After that period, five consecutive confirmed observations of the same fault spanning at least 24 hours qualify for an archive PR under the [existing archive controls](#archive-proposals). Earlier observations count. Recovery, a changed URL, a different failure or more than 36 hours without a check resets the audio streak. Restricted streams stay under manual review. Incomplete scans, widespread outages and audio failures affecting at least a quarter of the catalog pause escalation. No automated removal is merged.
 
 ### Format change proposals
 
-With `FORMAT_PROPOSALS=true`, the monitor proposes a change after at least **29 consecutive identical observations spanning seven days**. The first reading starts the clock. Report-only observations count toward the threshold. A gap longer than 12 hours, an unavailable or unreadable response, a changed URL, a revised catalog format or a different observation restarts the streak. Incomplete scans and widespread outages pause processing.
+With `FORMAT_PROPOSALS=true`, the monitor proposes a change after at least **14 identical observations spanning seven days** with no different reading in between. The first reading starts the clock. Report-only observations count toward the threshold. Unavailable and unreadable responses are skipped. A changed URL, a revised catalog format, a different observation or more than 36 hours without a reading restarts the streak. Incomplete scans and widespread outages pause processing.
 
 Each proposal updates only the affected stream’s supported FLAC fields and verification evidence. The PR lists differences, affected playlists and observation dates. Unsupported formats and codec changes stay advisory. If the streak ends, the bot closes its outdated proposal. Closing a PR manually suppresses further proposals for that streak. Normal validation and human review apply before merge.
 
