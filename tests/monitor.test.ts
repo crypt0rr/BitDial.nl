@@ -104,6 +104,34 @@ test("an unrequested protocol switch fails one stream, not the scan", { timeout:
     ["error"],
   );
 });
+test("a server can postpone checks for a day at most", async () => {
+  const day = 86400000;
+  for (const [value, pause] of [
+    ["600", 600000],
+    ["31536000", day],
+    ["9".repeat(400), day],
+    ["Fri, 31 Dec 9999 23:59:59 GMT", day],
+    ["0", undefined],
+    ["Wed, 01 Jan 2020 00:00:00 GMT", undefined],
+    ["soon", undefined],
+  ] as const) {
+    const before = Date.now();
+    const { retryAt } = await probe(
+      s,
+      async () =>
+        Object.assign(Readable.from([]), {
+          statusCode: 503,
+          headers: { "retry-after": value },
+        }) as IncomingMessage,
+    );
+    if (pause === undefined) assert.equal(retryAt, undefined, value);
+    else assert(retryAt && retryAt >= before + pause && retryAt <= Date.now() + pause, value);
+  }
+  const history = sequence(["limited"]);
+  history.failures[0].retryAt = Date.now() + 2 * day;
+  const [result] = await scan([s], history, async ({ id, url }) => ({ id, url, outcome: "ok" }));
+  assert.equal(result.outcome, "ok");
+});
 test("recheck a missing stream before suggesting archival and preserve decisions", async () => {
   const history = sequence(["410", "404", "404", "410"]);
   let calls = 0;

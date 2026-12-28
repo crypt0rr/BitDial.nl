@@ -204,8 +204,8 @@ export async function probe(
           sample && format?.codec === "FLAC" && header
             ? await decode(response, header, format.channels, deadline)
             : undefined;
-        const retryAt =
-          retry && (/^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry));
+        // Honor a requested pause for a day at most. A distant date must not end the checks of a stream.
+        const pause = /^\d+$/.test(retry ?? "") ? Number(retry) * 1000 : Date.parse(retry ?? "") - Date.now();
         return {
           id,
           url,
@@ -213,7 +213,7 @@ export async function probe(
           ...measured,
           ...(redirectsToHttp ? { redirectsToHttp } : {}),
           ...(format ? { format } : {}),
-          ...(status >= 400 && retryAt && Number.isSafeInteger(retryAt) ? { retryAt } : {}),
+          ...(status >= 400 && pause > 0 ? { retryAt: Date.now() + Math.min(pause, day) } : {}),
         };
       } finally {
         response.destroy();
@@ -266,7 +266,9 @@ export async function scan(
     while (group) {
       for (const s of group) {
         const previous = history.failures.find((f) => f.id === s.id && f.url === s.url);
-        if ((previous?.retryAt ?? 0) > Date.now()) {
+        // Earlier versions saved any date. Ignore a pause of more than a day.
+        const pause = (previous?.retryAt ?? 0) - Date.now();
+        if (pause > 0 && pause <= day) {
           results.push({ id: s.id, url: s.url, outcome: "deferred" });
           continue;
         }

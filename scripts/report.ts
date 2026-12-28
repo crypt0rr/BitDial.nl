@@ -103,8 +103,12 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
         : now - f.first >= day
           ? "Review"
           : "Retry";
+    const pause =
+      f.retryAt && f.retryAt > now
+        ? ` · server asked to wait until ${new Date(f.retryAt).toISOString()}`
+        : "";
     lines.push(
-      `- **${action}** · ${f.id} · ${f.outcome} · ${f.count} ${f.count === 1 ? "check" : "checks"} since ${new Date(f.first).toISOString()}`,
+      `- **${action}** · ${f.id} · ${f.outcome} · ${f.count} ${f.count === 1 ? "check" : "checks"} since ${new Date(f.first).toISOString()}${pause}`,
     );
   }
   if (!state.failures.length && next)

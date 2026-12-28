@@ -291,6 +291,15 @@ test("a restriction retires an otherwise eligible archive PR", async (t) => {
   assert.equal(h.branches.size, 0);
 });
 
+test("the report shows how long a server postpones the next check", async (t) => {
+  const h = setup(t, []);
+  const retryAt = start + 48 * hour;
+  await h.publish(
+    readings().map((r) => (r.id === a.id ? { id: r.id, url: r.url, outcome: "limited", retryAt } : r)),
+  );
+  assert(h.issue.body.includes(`server asked to wait until ${new Date(retryAt).toISOString()}`));
+});
+
 test("a failed proposal lookup can retry from the saved issue", async (t) => {
   const h = setup(t);
   h.fail.add("GET pulls");

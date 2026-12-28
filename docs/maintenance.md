@@ -110,7 +110,7 @@ New stations start with unknown editorial fields. Replacements retain the stream
 
 ## Reading the scheduled report
 
-The monitor is scheduled to check published URLs from `main` at 00:17, 06:17, 12:17 and 18:17 UTC. GitHub can start a run hours late or drop it, so expect two to four checks a day. Manual runs use the same checks. PR validation uses synthetic fixtures without contacting broadcasters.
+The monitor is scheduled to check published URLs from `main` at 00:17, 06:17, 12:17 and 18:17 UTC. GitHub can start a run hours late or drop it, so expect two to four checks a day. Manual runs use the same checks. PR validation uses synthetic fixtures without contacting broadcasters. If a broadcaster answers with an error and `Retry-After`, the monitor skips that stream until then, for up to 24 hours.
 
 The monitor records the scan start time and workflow run ID in the artifact. Streaks use scan time, even if reporting is delayed. Older artifacts and duplicate observations cannot advance the counts. Existing tracking issues gain a timestamp on the next accepted scan. After a revert, the older version ignores state fields and entries it does not know, which restarts only those counts. A version without this rule stops with `Unrecognized key`. In that case, close the tracking issue to start with a new one.
 
