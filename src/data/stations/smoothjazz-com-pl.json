@@ -1,0 +1,27 @@
+{
+  "name": "SmoothJazz.com.pl",
+  "genres": ["Smooth Jazz"],
+  "languages": [],
+  "country": "PL",
+  "website": "https://smoothjazz.com.pl",
+  "streams": [
+    {
+      "id": "smoothjazz-com-pl-flac",
+      "url": "https://bcast.vigormultimedia.com:48888/sjcomplflac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
