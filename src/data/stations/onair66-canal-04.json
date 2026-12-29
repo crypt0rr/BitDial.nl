@@ -1,0 +1,28 @@
+{
+  "name": "ONAIR66 Canal 04",
+  "network": "ONAIR66",
+  "genres": ["Electronic"],
+  "languages": [],
+  "country": "FR",
+  "website": "https://www.onair66.com",
+  "streams": [
+    {
+      "id": "onair66-canal-04-flac",
+      "url": "https://manager11.streamradio.fr:1085/stream",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "P-Node Piano",
+  "network": "∏Node",
+  "genres": ["Piano", "Classical"],
+  "languages": [],
+  "country": "FR",
+  "website": "https://p-node.org",
+  "streams": [
+    {
+      "id": "p-node-piano-flac",
+      "url": "http://stream.p-node.org/piano",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
