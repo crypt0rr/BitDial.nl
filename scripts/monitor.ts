@@ -168,8 +168,10 @@ export const publicLookup: LookupFunction = (host, options, callback) => {
   });
 };
 
+const playerAgent = "BitDial.nl/1.0 (format check)";
+const browserAgent = "Mozilla/5.0 (compatible; BitDial.nl/1.0; format check)";
 // Resolve and validate at connection time, including each redirect. Never reuse sockets.
-export function requestMetadata(url: URL, signal: AbortSignal) {
+export function requestMetadata(url: URL, signal: AbortSignal, agent = playerAgent) {
   return new Promise<IncomingMessage>((resolve, reject) => {
     const get = url.protocol === "https:" ? httpsGet : httpGet;
     get(
@@ -179,7 +181,7 @@ export function requestMetadata(url: URL, signal: AbortSignal) {
         agent: false,
         // Some Icecast servers return padding for Range requests.
         headers: {
-          "User-Agent": "BitDial.nl/1.0 (format check)",
+          "User-Agent": agent,
           "Accept-Encoding": "identity",
           "Icy-MetaData": "0",
         },
@@ -199,6 +201,35 @@ export function classify(status: number, mime: string) {
   if (status !== 200 && status !== 206) return "error";
   return /^(audio\/(?!.*(?:mpegurl|scpls))|application\/(?:ogg|flac)\b)/i.test(mime) ? "ok" : "unexpected";
 }
+/** The address that a reply redirects to, if any. */
+function redirect({ statusCode = 0, headers: { location } }: IncomingMessage, from: URL) {
+  if (![301, 302, 303, 307, 308].includes(statusCode) || !location) return;
+  // Follow it as players do. Node decodes headers as Latin-1, so restore raw UTF-8 bytes.
+  const target = new URL(
+    location.replace(/[\x80-\xff]/g, (byte) => `%${byte.charCodeAt(0).toString(16)}`),
+    from,
+  );
+  target.hash = "";
+  return target;
+}
+/** Some hosts send media players from HTTPS to HTTP, but serve browsers over HTTPS. */
+async function reachesBrowsers(url: string, request: typeof requestMetadata, deadline: AbortSignal) {
+  // Leave enough time for the check itself.
+  const signal = AbortSignal.any([deadline, AbortSignal.timeout(5000)]);
+  try {
+    let target: URL | undefined = new URL(url);
+    for (let redirects = 0; redirects <= 3; redirects++) {
+      if (target.protocol !== "https:" || !publicURL(target.href)) return false;
+      const response = await request(target, signal, browserAgent);
+      response.destroy();
+      target = redirect(response, target);
+      if (!target) return response.statusCode === 200 || response.statusCode === 206;
+    }
+  } catch {
+    // Without an answer, trust the redirect that the check itself saw.
+  }
+  return false;
+}
 export async function probe(
   stream: Pick<Stream, "id" | "url">,
   request = requestMetadata,
@@ -210,22 +241,21 @@ export async function probe(
   const timer = setTimeout(() => connect.abort(), 15000);
   const deadline = AbortSignal.any([signal, connect.signal]);
   let target = new URL(url);
-  let redirectsToHttp = false;
+  let redirectsToHttp: boolean | undefined;
   try {
     for (let redirects = 0; redirects <= 3; redirects++) {
       if (!publicURL(target.href)) break;
       const response = await request(target, deadline);
       try {
         const status = response.statusCode ?? 0;
-        const { location, "content-type": type, "retry-after": retry } = response.headers;
-        if ([301, 302, 303, 307, 308].includes(status) && location) {
-          // Follow it as players do. Node decodes headers as Latin-1, so restore raw UTF-8 bytes.
-          target = new URL(
-            location.replace(/[\x80-\xff]/g, (byte) => `%${byte.charCodeAt(0).toString(16)}`),
-            target,
-          );
-          target.hash = "";
-          if (target.protocol === "http:" && url.startsWith("https:")) redirectsToHttp = true;
+        const { "content-type": type, "retry-after": retry } = response.headers;
+        const next = redirect(response, target);
+        if (next) {
+          target = next;
+          if (target.protocol === "http:" && url.startsWith("https:") && publicURL(target.href)) {
+            response.destroy();
+            redirectsToHttp ??= !(await reachesBrowsers(url, request, deadline));
+          }
           continue;
         }
         // RFC 9110 §8.3 allows a missing type to be read as generic binary data.

@@ -1,0 +1,28 @@
+{
+  "name": "City Radio Pop",
+  "network": "City Radio",
+  "country": "CL",
+  "genres": ["Pop", "Rock"],
+  "languages": [],
+  "website": "https://www.cityradiochile.com/",
+  "streams": [
+    {
+      "id": "city-radio-pop-flac",
+      "url": "https://cityradio.ddns.net/citypop",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-29"
+      },
+      "status": "published"
+    }
+  ]
+}

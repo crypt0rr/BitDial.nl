@@ -1,5 +1,6 @@
 {
   "name": "City Radio Smooth & Jazz",
+  "network": "City Radio",
   "country": "CL",
   "genres": ["Jazz", "Smooth Jazz"],
   "languages": [],
@@ -7,7 +8,7 @@
   "streams": [
     {
       "id": "city-radio-smooth-jazz-flac",
-      "url": "http://cityradio.ddns.net:8000/cityradio48flac",
+      "url": "https://cityradio.ddns.net/cityradio48flac",
       "codec": "FLAC",
       "container": "Ogg",
       "sampleRate": 44100,
@@ -19,7 +20,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-28"
+        "verified": "2026-12-29"
       },
       "status": "published",
       "note": "The stream reports 44.1 kHz despite the 48 kHz label in its URL."

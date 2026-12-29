@@ -146,7 +146,7 @@ Mismatches and unverified formats produce an Actions warning. They never trigger
 
 Edits to the tracking issue notify nobody. A second issue, **BitDial streams need review**, therefore mentions the repository owner when it opens and in one comment for each stream added later. It lists streams that failed for 24 hours, streams with the same audio fault in three consecutive checks, streams that served another codec than FLAC for 24 hours and a monitoring pause or a large outage of 24 hours. A refusal that matches a restriction in the catalog is left out. The issue closes when no stream qualifies. If you close it yourself, it stays closed until another stream needs review. Proposal PRs mention the owner too.
 
-The **Browser playback changes** section flags successful HTTPS checks when a redirect to HTTP appears or disappears. Verify from another location before updating `redirectsToHttp` in the station file. These advisories leave format counts unchanged and never trigger a PR on their own.
+The **Browser playback changes** section flags successful HTTPS checks when a redirect to HTTP appears or disappears. Some hosts send media players to HTTP but serve browsers over HTTPS, so the check repeats such a request as a browser and only counts a redirect that browsers get too. Verify from another location before updating `redirectsToHttp` in the station file. These advisories leave format counts unchanged and never trigger a PR on their own.
 
 ### Audio signal checks
 

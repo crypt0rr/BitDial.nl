@@ -8,7 +8,7 @@
   "streams": [
     {
       "id": "sanctuary-radio-dark-electro-flac",
-      "url": "http://66.94.113.88:8000/ultra_hq",
+      "url": "https://stream.sanctuaryradio.com/mainchannel_uhq",
       "codec": "FLAC",
       "container": "Ogg",
       "sampleRate": 44100,
@@ -20,7 +20,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-28"
+        "verified": "2026-12-29"
       },
       "status": "published"
     }

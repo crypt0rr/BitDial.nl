@@ -199,6 +199,41 @@ test("follow raw UTF-8 redirects without their fragment and inspect untyped resp
   assert.equal((await probe(expected, async () => page as IncomingMessage)).reason, "no media type");
 });
 
+test("a redirect to HTTP only counts if browsers get it too", async () => {
+  const url = "https://radio.example.org/live";
+  const answers = async (browser: (url: URL) => object) => {
+    const requests: string[] = [];
+    const result = await probe({ id: "live", url }, async (target, _signal, agent = "") => {
+      requests.push(`${agent.startsWith("Mozilla/5.0 ") ? "browser" : "player"} ${target.protocol}`);
+      const reply = agent
+        ? browser(target)
+        : target.protocol === "https:"
+          ? { statusCode: 302, headers: { location: "http://radio.example.org:8000/live" } }
+          : { statusCode: 200, headers: { "content-type": "audio/flac" } };
+      return Object.assign(source(native), reply) as IncomingMessage;
+    });
+    assert.equal(result.outcome, "ok");
+    assert.equal(result.format?.codec, "FLAC");
+    return { redirects: result.redirectsToHttp, requests };
+  };
+  const ok = { statusCode: 200, headers: { "content-type": "audio/flac" } };
+  const to = (location: string) => ({ statusCode: 302, headers: { location } });
+  assert.deepEqual(await answers(() => ok), {
+    redirects: undefined,
+    requests: ["player https:", "browser https:", "player http:"],
+  });
+  // Another HTTPS address is fine for browsers.
+  const moved = (target: URL) => (target.port ? ok : to("https://radio.example.org:8443/live"));
+  assert.equal((await answers(moved)).redirects, undefined);
+  assert.equal((await answers(() => to("http://radio.example.org:8000/live"))).redirects, true);
+  assert.equal((await answers(() => to("/again"))).redirects, true);
+  assert.equal((await answers(() => ({ statusCode: 403, headers: {} }))).redirects, true);
+  const fails = () => {
+    throw new Error("reset");
+  };
+  assert.equal((await answers(fails)).redirects, true);
+});
+
 test("playback advisories are separate from format counts and proposal evidence", () => {
   const rows = ["downgrade", "restored", "stable", "plain", "unavailable"].map((id) => ({
     ...expected,

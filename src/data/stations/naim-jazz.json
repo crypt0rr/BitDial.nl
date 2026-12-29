@@ -8,7 +8,7 @@
   "streams": [
     {
       "id": "naim-jazz-flac",
-      "url": "http://mscp3.live-streams.nl:8340/jazz-flac.flac",
+      "url": "https://mscp3.live-streams.nl:8342/jazz-flac.flac",
       "codec": "FLAC",
       "bitDepth": 16,
       "sampleRate": 44100,
@@ -19,7 +19,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-28"
+        "verified": "2026-12-29"
       },
       "status": "published",
       "container": "Ogg"
