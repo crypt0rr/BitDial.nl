@@ -1,0 +1,27 @@
+{
+  "name": "Ulia.Radio",
+  "genres": ["Pop"],
+  "languages": ["French"],
+  "country": "FR",
+  "website": "https://ulia.radio",
+  "streams": [
+    {
+      "id": "ulia-radio-flac",
+      "url": "https://audio.opensky.radio:8082/flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

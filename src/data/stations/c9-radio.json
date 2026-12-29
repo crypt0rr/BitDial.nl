@@ -1,0 +1,27 @@
+{
+  "name": "C9 Radio",
+  "genres": ["Top 40", "Pop"],
+  "languages": ["French"],
+  "country": "FR",
+  "website": "https://www.c9.fr",
+  "streams": [
+    {
+      "id": "c9-radio-flac",
+      "url": "https://stream.c9.fr/c9radio-flac.ogg",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
