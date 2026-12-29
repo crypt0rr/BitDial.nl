@@ -270,6 +270,7 @@ test("a refresh resumes the station, volume and mute until playback is stopped",
   await expect(audio).toHaveJSProperty("muted", true);
 
   // Firefox aborts the stream and reports an error before it unloads the page.
+  await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.currentTime)).toBeGreaterThan(0);
   await audio.dispatchEvent("error");
   await expect(state).toHaveText("The stream stopped.");
   await page.reload();
@@ -377,6 +378,8 @@ test("the player notices a silent stream and a pause from outside the page", asy
   const state = page.locator("#playing-state");
   const audio = page.locator("#player audio");
   await expect(state).toContainText("Live");
+  // The first sound can follow a moment later. Until then the player rightly says "Connecting…".
+  await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.currentTime)).toBeGreaterThan(0);
   // Firefox leaves a silent stream "playing" and sends no waiting event. A zero rate behaves the same way here.
   await audio.evaluate((el: HTMLAudioElement) => {
     el.playbackRate = 0;
