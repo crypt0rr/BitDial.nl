@@ -1,0 +1,27 @@
+{
+  "name": "Pure Lounge Radio",
+  "genres": ["Lounge", "Easy Listening", "Chill"],
+  "languages": [],
+  "country": "NL",
+  "website": "https://www.pureloungeradio.com",
+  "streams": [
+    {
+      "id": "pure-lounge-radio-flac",
+      "url": "https://mscp4.live-streams.nl:8142/lounge.ogg",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 24,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
