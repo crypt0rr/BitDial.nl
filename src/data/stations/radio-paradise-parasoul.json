@@ -1,0 +1,28 @@
+{
+  "name": "Radio Paradise ParaSoul",
+  "network": "Radio Paradise",
+  "genres": ["Soul"],
+  "languages": ["English"],
+  "country": "US",
+  "website": "https://radioparadise.com",
+  "streams": [
+    {
+      "id": "radio-paradise-parasoul-flac",
+      "url": "https://stream.radioparadise.com/parasoul-flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

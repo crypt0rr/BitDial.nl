@@ -1,0 +1,28 @@
+{
+  "name": "Hard Dance Radio Russian 1995-2005",
+  "network": "Hard Dance Radio",
+  "genres": ["Pop", "90s", "00s"],
+  "languages": [],
+  "country": "RU",
+  "website": "https://t.me/harddanceradio",
+  "streams": [
+    {
+      "id": "hard-dance-radio-russian-1995-2005-flac",
+      "url": "http://harddanceradio.ddns.is74.ru:9000/russian.ogg",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
