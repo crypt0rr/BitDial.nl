@@ -1,3 +1,4 @@
+import { canRead, readStream } from "./live.ts";
 import { get, notify } from "./page.ts";
 import "./saved.ts";
 
@@ -62,7 +63,9 @@ const mute = get("#mute");
 const volume = get<HTMLInputElement>("#volume");
 const state = get("#playing-state");
 let bufferingTimer: number;
-let active: { audio: HTMLAudioElement; button: HTMLButtonElement; name: string } | undefined;
+let active:
+  | { audio: HTMLAudioElement; button: HTMLButtonElement; name: string; reading?: AbortController }
+  | undefined;
 // The station shown in the player, including one that is blocked or has failed.
 let current: HTMLButtonElement | undefined;
 
@@ -74,8 +77,9 @@ function showControls(mode: "playing" | "resumable" | "failed") {
 
 function disconnect() {
   if (!active) return;
-  const { audio, button, name } = active;
+  const { audio, button, name, reading } = active;
   active = undefined;
+  reading?.abort();
   window.clearTimeout(bufferingTimer);
   button.classList.remove("playing");
   button.setAttribute("aria-label", `Play ${name}`);
@@ -163,9 +167,31 @@ for (const el of document.querySelectorAll("article")) {
     button.title = "Stop playback";
     setVolume(mute.getAttribute("aria-pressed") === "true");
 
+    const url = get("code", el).textContent ?? "";
+    function play() {
+      audio.play().catch((error) => {
+        // A pause from outside the page while the stream still connects also ends up here.
+        if (error.name === "AbortError") return;
+        if (active?.audio !== audio || error.name !== "NotAllowedError") return fail();
+        // Browsers can refuse sound after a refresh until the listener interacts with the page.
+        disconnect();
+        state.textContent = "Your browser blocked autoplay.";
+        showControls("resumable");
+      });
+    }
+    // Let the browser connect on its own. That works for every stream, but can take longer to start.
+    function connect() {
+      if (!active) return;
+      active.reading?.abort();
+      active.reading = undefined;
+      const { paused } = audio;
+      audio.src = url;
+      if (!paused) play();
+    }
     // A previous stream can reject play() after the listener switches stations.
     const fail = () => {
       if (active?.audio !== audio) return;
+      if (active.reading && !audio.currentTime) return connect();
       const started = audio.currentTime > 0;
       const focused = player.contains(document.activeElement);
       disconnect();
@@ -176,17 +202,25 @@ for (const el of document.querySelectorAll("article")) {
       if (focused) (started ? resume : dismiss).focus();
     };
     let waitingAt = 0;
+    let slow = false;
     function waitForAudio() {
       if (active?.audio !== audio) return;
       waitingAt = audio.currentTime;
       window.clearTimeout(bufferingTimer);
-      state.textContent = audio.currentTime ? "Buffering…" : "Connecting…";
+      const starting = !audio.currentTime;
+      state.textContent = !starting
+        ? "Buffering…"
+        : slow
+          ? "Still connecting. This can take a minute."
+          : "Connecting…";
+      // Chromium 161 reads 5 MB of a live Ogg FLAC stream when it connects itself, up to a minute at CD quality.
+      const limit = starting && slow ? 70000 : 20000;
       bufferingTimer = window.setTimeout(() => {
-        if (audio.currentTime) return fail();
-        // Chromium 161 reads 5 MB of a live Ogg FLAC stream before it starts, up to a minute at CD quality.
-        state.textContent = "Still connecting. This can take a minute.";
-        bufferingTimer = window.setTimeout(fail, 70000);
-      }, 20000);
+        if (slow || audio.currentTime) return fail();
+        slow = true;
+        if (active?.reading) connect();
+        waitForAudio();
+      }, limit);
     }
     audio.onerror = audio.onended = fail;
     const live = () => {
@@ -213,16 +247,14 @@ for (const el of document.querySelectorAll("article")) {
       state.textContent = "Paused";
     };
     waitForAudio();
-    audio.src = get("code", el).textContent;
-    audio.play().catch((error) => {
-      // A pause from outside the page while the stream still connects also ends up here.
-      if (error.name === "AbortError") return;
-      if (active?.audio !== audio || error.name !== "NotAllowedError") return fail();
-      // Browsers can refuse sound after a refresh until the listener interacts with the page.
-      disconnect();
-      state.textContent = "Your browser blocked autoplay.";
-      showControls("resumable");
-    });
+    if (canRead(audio)) {
+      const reading = new AbortController();
+      active.reading = reading;
+      readStream(audio, url, reading.signal).catch(() => {
+        if (!reading.signal.aborted) fail();
+      });
+    } else audio.src = url;
+    play();
   };
   button.disabled = false;
 }
