@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { presets } from "../src/lib/catalog.ts";
 import { folder, readCatalog } from "./catalog.ts";
@@ -12,10 +12,13 @@ const dir = mkdtempSync(join(tmpdir(), "bitdial-"));
 try {
   const before = execFileSync("git", ["ls-tree", base, folder]).length > 0;
   if (before) {
-    const tar = execFileSync("git", ["archive", base, folder]);
-    execFileSync("tar", ["-x", "-C", dir], { input: tar });
+    const tar = join(dir, "base.tar");
+    execFileSync("git", ["archive", `--output=${tar}`, base, folder]);
+    execFileSync("tar", ["-xf", tar, "-C", dir]);
   }
-  const old = before ? readCatalog(dir) : [],
+  // The base passed its own schema when it merged. Checking it against this revision
+  // would block a schema migration and its revert.
+  const old = before ? readCatalog(dir, false) : [],
     current = readCatalog();
   console.log("## Catalog changes\n");
   for (const p of presets) {
@@ -29,6 +32,9 @@ try {
     if (!previous || previous.stream.url !== url)
       changes.push(`${previous ? "New URL" : "Added"} · ${id} · review ${new URL(url).host}`);
     else if (!isDeepStrictEqual(previous.station, entry.station)) changes.push(`Changed · ${id}`);
+    // The filename is the public page address. See CONTRIBUTING.md.
+    const [from, to] = [previous ?? entry, entry].map((e) => `/stations/${basename(e.path, ".json")}/`);
+    if (from !== to) changes.push(`**Page address changed** · ${id} · ${from} → ${to}`);
   }
   const removed = old.filter((e) => !current.some((c) => c.stream.id === e.stream.id));
   for (const { stream } of removed) changes.push(`Archived or removed · ${stream.id}`);

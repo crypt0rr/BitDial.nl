@@ -51,6 +51,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: availability
+          # Keep files from the probe job away from the code that runs with write access.
+          path: ${{ runner.temp }}/availability
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         if: vars.ARCHIVE_PROPOSALS == 'true' || vars.FORMAT_PROPOSALS == 'true'
         id: app
@@ -62,7 +64,9 @@ jobs:
       - name: Report availability and compare audio specifications
         # Keep App failures visible while saving the scan with the workflow token.
         if: success() || (failure() && steps.app.outcome == 'failure')
-        run: node scripts/report.ts publish
+        run: |
+          cp "$RUNNER_TEMP/availability/results.json" results.json
+          node scripts/report.ts publish
         env:
           GH_TOKEN: ${{ github.token }}
           ARCHIVE_PROPOSALS: ${{ vars.ARCHIVE_PROPOSALS }}

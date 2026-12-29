@@ -32,6 +32,14 @@
 
 The homepage may contain four [Cloudflare Search for Agents](https://developers.cloudflare.com/ai-search/how-to/search-for-agents/) meta tags. The verifier accepts the original HTML or one exact block immediately before the homepage canonical link. All other homepage bytes, the sitemap and the playlists must match the build. If Cloudflare changes the block, compare the response against the build artifact and review the new tags before updating the verifier and its tests.
 
+### Roll back a release
+
+1. Set `DEPLOY_ENABLED` to `false`. Otherwise the next merge publishes the faulty revision again.
+2. In Cloudflare, open **Workers & Pages → bitdial → Deployments**. Open the menu next to the last good version and select **Rollback**. A [version](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) contains all pages and playlists, so no build is needed.
+3. Revert the faulty commit through a PR. After the merge, set `DEPLOY_ENABLED` to `true` and run **Validate and deploy** on `main`.
+
+Re-running the workflow of an older release does not publish it. The release check only accepts the latest revision of `main` and reports **Not deployed** for any other.
+
 ### Optional www redirect
 
 Once the root site works, configure `www.bitdial.nl` in the same zone. Check for an existing `www` record first. For an unused redirect-only hostname, add a **proxied** A record named `www` pointing to the [placeholder address](https://developers.cloudflare.com/dns/manage-dns-records/how-to/create-dns-records/) `192.0.2.0`.
@@ -89,7 +97,11 @@ Enable GitHub Issues and add these [repository variables](https://github.com/cry
 - **`MONITOR_ENABLED=true`** enables [scheduled availability and audio checks](../.github/workflows/monitor.yml). Run **Stream availability and audio specifications** manually on `main` once and review the **BitDial stream availability** issue.
 - **`FORMAT_PROPOSALS=true`** and **`ARCHIVE_PROPOSALS=true`** independently enable monitor PRs. Both require the monitor and the App. Review the report before enabling either switch.
 
-[Renovate](https://docs.renovatebot.com/getting-started/installing-onboarding/) runs separately. If using the hosted App, grant it access to this repository and keep [the configuration](../renovate.json) in Git. Review the Node version rule when adopting the next LTS major. The current Astro checker requires TypeScript 6. The SVGO overrides select patched versions of its CSS selector dependencies until upstream adopts them.
+[Renovate](https://docs.renovatebot.com/getting-started/installing-onboarding/) runs separately. If using the hosted App, grant it access to this repository and keep [the configuration](../renovate.json) in Git. Routine updates and lock file maintenance open on Mondays. Keep that window a full day wide, because the hosted App may [visit the repository only once a day](https://docs.renovatebot.com/mend-hosted/job-scheduling/). Updates of direct npm dependencies wait until a version is three days old, so a compromised release is more likely to be found first. Lock file maintenance does not wait and can bring in newer versions of indirect dependencies.
+
+Security PRs for direct dependencies use the public OSV database and skip both the schedule and the wait. To cover transitive packages too, enable **Dependency graph** and **Dependabot alerts** under [Settings → Advanced Security](https://github.com/crypt0rr/BitDial.nl/settings/security_analysis). Renovate [reads those alerts](https://docs.renovatebot.com/configuration-options/#vulnerabilityalerts) when they are on.
+
+Review the Node version rule when adopting the next LTS major. The TypeScript rule stays at 6 until `@astrojs/check` accepts version 7 as a peer dependency. The SVGO overrides select patched versions of its CSS selector dependencies until upstream adopts them.
 
 ## Review a stream suggestion
 
