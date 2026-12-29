@@ -1,0 +1,28 @@
+{
+  "name": "Hard Dance Radio Label CANTROLL",
+  "network": "Hard Dance Radio",
+  "genres": ["Electronic"],
+  "languages": [],
+  "country": "RU",
+  "website": "https://t.me/harddanceradio",
+  "streams": [
+    {
+      "id": "hard-dance-radio-label-cantroll-flac",
+      "url": "http://harddanceradio.ddns.is74.ru:9000/labelcantroll.ogg",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
