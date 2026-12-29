@@ -9,13 +9,18 @@ function applyTheme(dark: boolean) {
   theme.setAttribute("aria-pressed", String(dark));
 }
 function readTheme() {
+  let saved: string | null = null;
   try {
-    applyTheme(localStorage.getItem("theme") === "dark");
+    saved = localStorage.getItem("theme");
   } catch {
     /* Storage is optional. */
   }
+  // Keep this rule equal to the one in theme.js, which runs before the first paint.
+  applyTheme(saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
 }
 readTheme();
+// The system can switch while the page is open, for example at sunset.
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readTheme);
 // Back and Forward can restore a page as it was before the theme or the volume changed elsewhere.
 window.addEventListener("pageshow", (event) => {
   if (!event.persisted) return;
