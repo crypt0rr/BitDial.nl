@@ -21,7 +21,8 @@
         "reference": "FLAC STREAMINFO",
         "verified": "2026-12-28"
       },
-      "status": "published"
+      "status": "published",
+      "note": "The stream calls itself a test stream."
     }
   ]
 }
