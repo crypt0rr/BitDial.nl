@@ -255,6 +255,8 @@ test("a refresh resumes the station, volume and mute until playback is stopped",
   await row.locator(".station-link").click();
   await expect(page.locator(".station-page")).toBeVisible();
   await expect(page.locator("#player")).toBeHidden();
+  // The page forgets the station when its script runs, so let that happen before the refresh.
+  await expect(page.locator(".listen").first()).toBeEnabled();
   await page.reload();
   await expect(page.locator(".listen").first()).toBeEnabled();
   await expect(page.locator("#player")).toBeHidden();
@@ -319,6 +321,24 @@ test("playback errors leave copy and download available", async ({ page, baseURL
   await expect(row.locator(".copy")).toBeVisible();
   await row.locator(".expand").click();
   await expect(row.locator("a[download]")).toBeVisible();
+});
+
+test("a slow start keeps connecting before the player gives up", async ({ page, baseURL }) => {
+  await page.clock.install();
+  // Leave the stream request unanswered, like a browser that is still buffering.
+  await page.route("**/*", (route) => {
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+  });
+  await page.goto("/");
+  await page.locator(".listen").first().click();
+  const state = page.locator("#playing-state");
+  await expect(state).toHaveText("Connecting…");
+  await page.clock.runFor(75_000);
+  await expect(state).toContainText("Still connecting");
+  await expect(page.locator("audio")).toHaveCount(1);
+  await page.clock.runFor(20_000);
+  await expect(state).toContainText("Copy URL");
+  await expect(page.locator("audio")).toHaveCount(0);
 });
 
 test("search and sort wait for the URL state and handlers before accepting input", async ({ page }) => {
