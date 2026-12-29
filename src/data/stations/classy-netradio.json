@@ -1,0 +1,27 @@
+{
+  "name": "CLASSY NetRadio",
+  "genres": ["Oldies"],
+  "languages": [],
+  "country": "ID",
+  "website": "https://classynetradio.com",
+  "streams": [
+    {
+      "id": "classy-netradio-flac",
+      "url": "https://s1.gntr.net/listen/classy_netradio_indonesia/FLAC",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 24,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
