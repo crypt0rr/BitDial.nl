@@ -1,4 +1,9 @@
-import { get } from "./controls.ts";
+// Importing this from controls.ts would create a shared chunk and an extra round trip before search works.
+function get<T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = document): T {
+  const element = root.querySelector<T>(selector);
+  if (!element) throw new Error(`Missing ${selector}`);
+  return element;
+}
 
 const normalize = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const query = get<HTMLInputElement>("#query");
@@ -53,11 +58,6 @@ function update(historyMode: "push" | "replace" | "none" = "push") {
     reset.onclick = clear;
     chips.append(reset);
   }
-  if (historyMode !== "none") {
-    const url = location.pathname + (params.size ? `?${params}` : "");
-    if (url !== location.pathname + location.search)
-      history[historyMode === "replace" ? "replaceState" : "pushState"](null, "", url);
-  }
   const words = normalize(query.value.trim()).split(/\s+/);
   let count = 0;
   for (const row of rows) {
@@ -80,6 +80,12 @@ function update(historyMode: "push" | "replace" | "none" = "push") {
   const countText = count + (count === 1 ? " stream" : " streams");
   get("#count").textContent = countText;
   apply.textContent = count ? `Show ${countText}` : "Close filters";
+  // Last, because Safari throws after 100 address changes in 10 seconds.
+  if (historyMode !== "none") {
+    const url = location.pathname + (params.size ? `?${params}` : "");
+    if (url !== location.pathname + location.search)
+      history[historyMode === "replace" ? "replaceState" : "pushState"](null, "", url);
+  }
 }
 function readURL() {
   const params = new URLSearchParams(location.search);
@@ -90,12 +96,13 @@ function readURL() {
   for (const box of boxes) box.checked = params.getAll(box.name).includes(box.value);
   update("none");
 }
-function clear() {
+function clear(event: Event) {
   for (const box of boxes) box.checked = false;
   query.value = "";
   preset = "all";
   update();
-  query.focus();
+  // The button inside the panel stays in place. Focusing the search box would open a phone's keyboard.
+  if (!options.contains(event.currentTarget as Node)) filters.focus();
 }
 for (const button of document.querySelectorAll(".clear")) button.addEventListener("click", clear);
 for (const button of presets)
@@ -144,7 +151,6 @@ document.addEventListener("keydown", (event) => {
 for (const { el } of rows) {
   const expand = get(".expand", el),
     details = get(".details", el);
-  details.hidden = true;
   expand.onclick = () => {
     details.hidden = !details.hidden;
     expand.setAttribute("aria-expanded", String(!details.hidden));

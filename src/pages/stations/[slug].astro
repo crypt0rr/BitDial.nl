@@ -8,13 +8,17 @@ import { stationPages } from "../../lib/directory.ts";
 export async function getStaticPaths() {
   const pages = await stationPages();
   return pages.map((page) => {
+    // The closest mix of genres comes first, so a station with a long list does not lead every page.
+    // Being a channel of the same network counts a little.
+    const likeness = ({ station }: (typeof pages)[number]) => {
+      const { genres, network } = page.station;
+      const shared = station.genres.filter((genre) => genres.includes(genre)).length;
+      const all = new Set([...station.genres, ...genres]).size;
+      return shared / (all || 1) + (network && station.network === network ? 0.1 : 0);
+    };
     const related = pages
-      .filter(
-        ({ station, slug }) =>
-          slug !== page.slug &&
-          ((page.station.network && station.network === page.station.network) ||
-            station.genres.some((genre) => page.station.genres.includes(genre))),
-      )
+      .filter((other) => other.slug !== page.slug && likeness(other))
+      .sort((a, b) => likeness(b) - likeness(a))
       .slice(0, 5)
       .map(({ path, station }) => ({ path, name: station.name }));
     return { params: { slug: page.slug }, props: { ...page, related } };
@@ -27,7 +31,7 @@ const formats = [
   ...new Set(entries.map(({ stream: s }) => `${s.codec} ${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz`)),
 ];
 const codecs = [...new Set(entries.map(({ stream }) => stream.codec))].join(" and ");
-const where = station.country ? ` from ${country}` : "";
+const where = station.country ? ` (${country})` : "";
 const description = `${name}${where} broadcasts in ${formats.join(" and ")}. Find the direct radio stream URL and download an M3U playlist for your player.`;
 const entity = {
   "@type": "RadioStation",

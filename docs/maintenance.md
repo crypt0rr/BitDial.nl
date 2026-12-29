@@ -48,7 +48,7 @@ Under **Rules → Overview → Create rule → Redirect Rule**, use [Cloudflare'
 
 ## Search discovery
 
-The build generates [the sitemap](https://bitdial.nl/sitemap.xml) from the published catalog. Each station has one page for all its published variants. Archived-only stations disappear from navigation and the sitemap. Filtered results use the homepage canonical URL. Playlist downloads remain accessible with an `X-Robots-Tag` of `noindex`.
+The build generates [the sitemap](https://bitdial.nl/sitemap.xml) from the published catalog. Each station has one page for all its published variants. Archived-only stations disappear from navigation and the sitemap, and their old addresses show the 404 page. Filtered results use the homepage canonical URL. Playlist downloads remain accessible with an `X-Robots-Tag` of `noindex`.
 
 After deployment, check [robots.txt](https://bitdial.nl/robots.txt) for the sitemap link. [Cloudflare may prepend managed directives](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/). Check that search crawlers can access the homepage, station pages and bundled assets.
 
@@ -70,7 +70,7 @@ Astro copies [the header rules](../public/_headers) to `dist/_headers`. [Cloudfl
 
 The browser connects directly to HTTPS broadcasters, including redirects and custom ports. CSP allows HTTPS for media only. HTTP streams and known HTTP downgrades use external players. Avoid [COEP require-corp](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Embedder-Policy) because independent stations may omit cross-origin opt-in headers. Review CSP before enabling third-party scripts, analytics or Cloudflare features that inject code.
 
-Cloudflare already redirects HTTP to HTTPS and sends [Strict-Transport-Security](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/http-strict-transport-security/) with `max-age=15552000; includeSubDomains` on the apex and www. Keep HSTS at the zone level and maintain valid TLS on all subdomains. Avoid duplicate header rules or enabling preload as part of this deployment. The www redirect is handled separately at the edge.
+Cloudflare already redirects HTTP to HTTPS and sends [Strict-Transport-Security](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/http-strict-transport-security/) with `max-age=31536000; includeSubDomains` on the apex and www. Keep HSTS at the zone level and maintain valid TLS on all subdomains. Avoid duplicate header rules or enabling preload as part of this deployment. The www redirect is handled separately at the edge.
 
 Run `npm run validate` to test the built site under Wrangler. After deployment, check the following responses for a single copy of each policy, the playlist attachment headers and the www redirect with its query intact. Astro development mode does not apply the Workers rules.
 
@@ -79,6 +79,8 @@ curl -fsSI https://bitdial.nl/
 curl -fsSI https://bitdial.nl/playlists/Lossless-Radio.m3u
 curl -fsSI 'https://www.bitdial.nl/?genre=Jazz'
 ```
+
+Browsers can reuse the hashed `/_astro/` files for ten minutes, which covers a visit to several pages. Avoid a longer lifetime, `immutable` or `stale-while-revalidate` there. Header rules also apply to 404 responses, so a file that is briefly missing during a release would stay missing in the visitor's browser.
 
 ## Configure the GitHub App
 
@@ -118,7 +120,7 @@ If the issue changes or `main` moves during validation, the checker says so on t
 
 With `MONITOR_APP_CLIENT_ID` unset, the checker offers a downloadable patch for 14 days. A configured App with missing credentials reports an error in the workflow.
 
-New stations start with unknown editorial fields. Replacements retain the stream ID, other variants and station details. The check refreshes format and redirect evidence and resets bitrate to variable. The issue's free-form details stay out of generated changes. Additional variants, restricted streams and unsupported formats need a manual decision.
+New stations take their country, genres, network, website and languages from the form. Fields left empty stay unknown. Replacements retain the stream ID, other variants and station details. The check refreshes format and redirect evidence and resets bitrate to variable. The issue's free-form details stay out of generated changes. Additional variants, restricted streams and unsupported formats need a manual decision.
 
 ## Reading the scheduled report
 

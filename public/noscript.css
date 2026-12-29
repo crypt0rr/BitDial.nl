@@ -2,3 +2,7 @@
   /* biome-ignore lint/complexity/noImportantStyles: Hide all script-only controls even when later ID selectors set display. */
   display: none !important;
 }
+/* Details start closed so the list does not jump when the scripts load. Nothing can open them here. */
+.details[hidden] {
+  display: block;
+}

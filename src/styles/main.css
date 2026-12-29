@@ -275,6 +275,7 @@ summary::-webkit-details-marker {
 }
 .download summary:hover {
   background: #3341dd;
+  color: #fff;
 }
 .menu {
   position: absolute;
@@ -391,6 +392,14 @@ input[type="checkbox"] {
 .presets [aria-pressed="true"] span {
   color: inherit;
 }
+@media (forced-colors: active) {
+  .presets [aria-pressed="true"] {
+    /* Chromium otherwise draws a box in the page color behind the text. */
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
+}
 .sorting {
   font-size: 13px;
   gap: 17px;
@@ -467,14 +476,8 @@ h2 {
   gap: 7px;
   margin-top: 4px;
 }
-.flag,
-.flag svg {
-  width: 16px;
-  height: 12px;
-  display: block;
-  border-radius: 2px;
-}
 .flag {
+  border-radius: 2px;
   box-shadow: 0 0 0 1px #232b4610;
 }
 .cover {
