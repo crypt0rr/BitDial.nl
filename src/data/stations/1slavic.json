@@ -1,0 +1,27 @@
+{
+  "name": "1Slavic (Первое Славянское)",
+  "genres": ["Folk"],
+  "languages": [],
+  "country": "RU",
+  "website": "https://1slavic.ru",
+  "streams": [
+    {
+      "id": "1slavic-flac",
+      "url": "https://stream.1slavic.ru/flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-29"
+      },
+      "status": "published"
+    }
+  ]
+}
