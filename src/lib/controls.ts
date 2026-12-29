@@ -147,8 +147,13 @@ for (const el of document.querySelectorAll("article")) {
     function waitForAudio() {
       if (active?.audio !== audio) return;
       window.clearTimeout(bufferingTimer);
-      bufferingTimer = window.setTimeout(fail, 20000);
       state.textContent = audio.currentTime ? "Buffering…" : "Connecting…";
+      bufferingTimer = window.setTimeout(() => {
+        if (audio.currentTime) return fail();
+        // Chromium 161 reads 5 MB of a live Ogg FLAC stream before it starts, up to a minute at CD quality.
+        state.textContent = "Still connecting. This can take a minute.";
+        bufferingTimer = window.setTimeout(fail, 70000);
+      }, 20000);
     }
     audio.onerror = audio.onended = fail;
     audio.onplaying = () => {
