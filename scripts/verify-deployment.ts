@@ -6,7 +6,7 @@ const site = "https://bitdial.nl";
 const delays = [2000, 4000, 8000, 16000, 30000, 30000];
 const attempts = delays.length + 1;
 
-// Cloudflare Search for Agents may insert this exact block before the homepage canonical link.
+// Cloudflare Search for Agents may insert this exact block once in the head of the homepage. It picks the place.
 // Keep the comparison byte-based so every other change still fails verification.
 const searchTags = Buffer.from(
   [
@@ -18,10 +18,9 @@ const searchTags = Buffer.from(
 );
 
 function homepageBytes(received: Buffer) {
-  const canonical = received.indexOf(`<link rel="canonical" href="${site}/">`);
-  const start = canonical - searchTags.length;
-  if (start < 0 || !received.subarray(start, canonical).equals(searchTags)) return received;
-  return Buffer.concat([received.subarray(0, start), received.subarray(canonical)]);
+  const start = received.indexOf(searchTags);
+  if (start < 0 || start > received.indexOf("</head>")) return received;
+  return Buffer.concat([received.subarray(0, start), received.subarray(start + searchTags.length)]);
 }
 
 export async function verifyAsset(
