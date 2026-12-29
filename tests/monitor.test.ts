@@ -32,12 +32,14 @@ function sequence(outcomes: Result["outcome"][], step = sixHours) {
   }
   return history;
 }
-test("a full day and five consecutive missing results are both required", () => {
+test("96 hours and five consecutive missing results are both required", () => {
   const outcomes = ["404", "410", "404", "404", "410"] as const;
-  assert(eligible(sequence([...outcomes]).failures[0]));
-  assert(!eligible(sequence([...outcomes], 100).failures[0]));
-  assert(!eligible(sequence(["410", "404"], 86400000).failures[0]));
-  assert(!eligible(sequence([...outcomes, "denied", "404"]).failures[0]));
+  const day = 86400000;
+  assert(eligible(sequence([...outcomes], day).failures[0]));
+  assert(!eligible(sequence([...outcomes], day - 1).failures[0]));
+  assert(!eligible(sequence([...outcomes]).failures[0]));
+  assert(!eligible(sequence(["410", "404"], 4 * day).failures[0]));
+  assert(!eligible(sequence([...outcomes, "denied", "404"], day).failures[0]));
   assert.deepEqual(sequence([...outcomes, "ok"]).failures, []);
 });
 test("no escalation on incomplete, widespread or duplicate results, reset on URL change", () => {
@@ -248,17 +250,17 @@ test("four missing checks, a postponed check or an outage of a quarter never qua
   const readings = (down: number, outcome: Result["outcome"]): Result[] =>
     streams.map(({ id, url }, i) => ({ id, url, outcome: i < down ? outcome : "ok" }));
   let history: History = empty;
-  for (let day = 1; day <= 4; day++) {
-    const next = advance(history, String(day), day * 86400000, streams, readings(1, "404"));
+  for (let run = 1; run <= 4; run++) {
+    const next = advance(history, String(run), run * 2 * 86400000, streams, readings(1, "404"));
     assert(next);
     history = next;
   }
   const [failure] = history.failures;
   assert.equal(failure.missing, 4);
   assert(!eligible(failure));
-  const postponed = advance(history, "5", 5 * 86400000, streams, readings(1, "deferred"));
+  const postponed = advance(history, "5", 10 * 86400000, streams, readings(1, "deferred"));
   assert.deepEqual(postponed?.failures, [failure]);
-  assert.equal(advance(history, "5", 5 * 86400000, streams, readings(2, "404")), null);
+  assert.equal(advance(history, "5", 10 * 86400000, streams, readings(2, "404")), null);
 });
 test("recheck a missing stream before suggesting archival and preserve decisions", async () => {
   const history = sequence(["410", "404", "404", "410"]);

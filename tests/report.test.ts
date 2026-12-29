@@ -37,8 +37,9 @@ function readings(missing: string[] = []): Result[] {
 }
 function setup(t: TestContext, ids = [a.id]) {
   let state: History = { lastRun: "", failures: [] };
+  // Daily checks, so that run 4 completes the 96 hours before an archive proposal.
   for (let i = 0; i < 4; i++)
-    state = advance(state, String(i), start + i * 6 * hour, streams, readings(ids)) as History;
+    state = advance(state, String(i), start + (i - 3) * 24 * hour, streams, readings(ids)) as History;
   delete state.observedAt; // Simulate history written before scan timestamps.
   const env: NodeJS.ProcessEnv = {
     GITHUB_SHA: "base",
@@ -273,13 +274,13 @@ test("paused and deferred scans preserve a PR, denial retires it, a fresh streak
   await h.publish(result);
   assert.equal(h.pulls.length, 0);
   assert.equal(h.state().failures[0].proposal, undefined);
-  for (let i = 9; i <= 13; i++) {
+  for (let i = 9; i <= 25; i++) {
     h.env.GITHUB_RUN_ID = String(i);
     await h.publish();
+    assert.equal(h.pulls.length, i < 25 ? 0 : 1);
   }
-  assert.equal(h.pulls.length, 1);
   h.pulls.pop();
-  h.env.GITHUB_RUN_ID = "14";
+  h.env.GITHUB_RUN_ID = "26";
   await h.publish();
   assert.equal(h.pulls.length, 0);
 });
@@ -289,7 +290,9 @@ test("a stream that keeps dropping out is reported as unstable, also in its arch
   async function publish(from: number, to: number, down: (run: number) => boolean) {
     for (let run = from; run <= to; run++) {
       h.env.GITHUB_RUN_ID = String(run);
-      await h.publish(readings(down(run) ? [a.id] : []));
+      // Daily checks after run 16, so that five of them reach the 96 hours.
+      const at = start + (Math.min(run, 16) * 6 + Math.max(run - 16, 0) * 24) * hour;
+      await h.publish(readings(down(run) ? [a.id] : []), at);
     }
   }
   await publish(4, 15, (run) => run % 2 === 1);
@@ -326,7 +329,7 @@ test("a restriction retires an otherwise eligible archive PR", async (t) => {
   h.pulls.push({
     number: 101,
     user: { type: "Bot" },
-    head: { ref: `bitdial-archive/${restricted.id}/${start}/3`, repo: { full_name: repo } },
+    head: { ref: `bitdial-archive/${restricted.id}/${start - 72 * hour}/3`, repo: { full_name: repo } },
     body: `<!-- bitdial:${restricted.id} -->`,
     html_url: "https://example.org/pr",
   });
@@ -636,7 +639,7 @@ test("an archive PR changes only the status of the missing stream", async (t) =>
     ...station,
     streams: variants.map((s: typeof a) => (s.id === a.id ? { ...s, status: "archived", archive } : s)),
   });
-  assert.match(h.pulls[0].body ?? "", /5 consecutive 404\/410 results since 2026-02-01.*Lossless-Radio/s);
+  assert.match(h.pulls[0].body ?? "", /5 consecutive 404\/410 results since 2026-01-29.*Lossless-Radio/s);
 });
 
 test("a week of equal readings opens one format PR, which a close or a recovery retires", async (t) => {

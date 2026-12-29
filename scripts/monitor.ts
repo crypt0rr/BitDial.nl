@@ -84,9 +84,10 @@ const day = 86400000;
 const definitive = ({ outcome }: { outcome: Result["outcome"] }) =>
   outcome === "404" || outcome === "410" ? "missing" : audioFailure(outcome) ? outcome : undefined;
 export function eligible(f: z.infer<typeof failure>, audioStarted?: number) {
-  if (audioFailure(f.outcome) && !(audioStarted !== undefined && f.last - audioStarted >= 7 * day))
-    return false;
-  return f.missing >= 5 && f.last - f.missingSince >= day;
+  const audio = audioFailure(f.outcome);
+  if (audio && !(audioStarted !== undefined && f.last - audioStarted >= 7 * day)) return false;
+  // Scheduled runs can all fall at night. A shorter limit would archive stations that are only off air then.
+  return f.missing >= 5 && f.last - f.missingSince >= (audio ? day : 4 * day);
 }
 
 export function advance(history: History, run: string, now: number, streams: Stream[], results: Result[]) {
