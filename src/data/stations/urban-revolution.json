@@ -1,0 +1,27 @@
+{
+  "name": "Urban Revolution",
+  "genres": ["Electronic"],
+  "languages": [],
+  "country": "ES",
+  "website": "https://www.urbanrevolution.es",
+  "streams": [
+    {
+      "id": "urban-revolution-flac",
+      "url": "https://st1.urbanrevolution.es:8443/zonaelectronica",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

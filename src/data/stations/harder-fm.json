@@ -1,0 +1,27 @@
+{
+  "name": "Harder.fm",
+  "genres": ["Hardstyle"],
+  "languages": [],
+  "country": "NL",
+  "website": "https://harder.fm",
+  "streams": [
+    {
+      "id": "harder-fm-flac",
+      "url": "https://stream.home.halewijnen.nl/listen/harder.fm/flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
