@@ -20,3 +20,5 @@ npm run dev
 Open [localhost:4321](http://127.0.0.1:4321/).
 
 See [Contributing](CONTRIBUTING.md) for catalog edits and tests, or [Maintenance](docs/maintenance.md) for automation and deployment.
+
+BitDial.nl is licensed under the [MIT License](LICENSE).

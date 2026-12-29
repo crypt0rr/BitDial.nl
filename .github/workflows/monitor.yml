@@ -26,6 +26,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Check availability, audio signal and format
         run: node scripts/scan.ts
+        env:
+          # Address lookups share this pool. With the default of 4, two slow name servers make other streams time out.
+          UV_THREADPOOL_SIZE: 16
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: availability
