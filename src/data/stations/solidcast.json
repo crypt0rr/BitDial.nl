@@ -1,0 +1,27 @@
+{
+  "name": "SolidCast",
+  "genres": ["Techno", "Rave"],
+  "languages": [],
+  "country": "DE",
+  "website": "https://stream.solid-software.net",
+  "streams": [
+    {
+      "id": "solidcast-flac",
+      "url": "https://stream.solid-software.net/flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
