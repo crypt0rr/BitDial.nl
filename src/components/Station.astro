@@ -9,9 +9,10 @@ import {
   ExternalLink,
   Flag,
   LinkHorizontal,
+  Star,
 } from "@lucide/astro";
 import { countryFlag } from "../lib/flag.ts";
-import { otherName, presets, type Entry } from "../lib/catalog.ts";
+import { otherName, playlistTitle, presets, type Entry } from "../lib/catalog.ts";
 import { suggestionURL } from "../lib/suggestions.ts";
 import { countryAliases, stationPath } from "../lib/directory.ts";
 import Cover from "./Cover.astro";
@@ -46,6 +47,7 @@ const details = [
     .join(" ")}
   data-id={s.id}
   data-name={station.name}
+  data-title={playlistTitle(Astro.props)}
   data-country={country}
   data-genre={station.genres.join("|")}
   data-depth={s.bitDepth + "-bit"}
@@ -114,16 +116,26 @@ const details = [
         <span>Copy URL</span>
       </button>
     </div>
-    {!Astro.props.standalone && (
+    <div class="actions">
       <button
-        class="expand js"
-        aria-expanded="false"
-        aria-label={"Details for " + station.name}
-        aria-controls={"info-" + s.id}
+        class="save js"
+        aria-label={"Save " + station.name}
+        aria-pressed="false"
+        title="Save to My stations"
       >
-        <ChevronDown size={18} />
+        <Star size={18} />
       </button>
-    )}
+      {!Astro.props.standalone && (
+        <button
+          class="expand js"
+          aria-expanded="false"
+          aria-label={"Details for " + station.name}
+          aria-controls={"info-" + s.id}
+        >
+          <ChevronDown size={18} />
+        </button>
+      )}
+    </div>
   </div>
   <div class="details" id={"info-" + s.id} hidden={!Astro.props.standalone}>
     <dl>

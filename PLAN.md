@@ -24,6 +24,7 @@ Of the supplied URLs, 37 use HTTPS and seven use HTTP. Preserve the exact scheme
 2. **Narrow the results.** Offer genre, country, bit depth and sample rate. Combine different filters with AND and selections within a filter with OR. Show removable selections, a clear-all action and an empty state that explains how to broaden the search. Keep filters in the URL for sharing and back navigation.
 3. **Check the details.** Use compact rows on desktop and stacked cards on mobile. Show the station and channel, genre, country, access limits, format, bit depth, sample rate and bitrate. Expand in place for channels, language, source, verification date and station homepage. Distinguish the broadcaster's country from listening restrictions.
 4. **Copy the stream.** Always display the full URL as selectable, wrapping text beside a **Copy URL** button. Confirm success accessibly and support manual selection if clipboard access fails. Include a short instruction to paste into a player's “Open network stream” field. Offer **Download M3U** for one stream or a complete preset.
+5. **Keep a selection.** Save stations with a star under **My stations**, download any filtered list as one M3U and share it with a link. Store the selection in the browser only, without accounts or server code. Opening a shared list never changes the visitor's own list.
 
 For example, choosing **24-bit · 96/192 kHz** and searching **Retro** should leave one result from the supplied data.
 

@@ -1,6 +1,7 @@
 import regions from "flag-icons/country.json" with { type: "json" };
 import ipaddr from "ipaddr.js";
 import { z } from "zod";
+import { playlistText } from "./playlist.ts";
 import { tagKey } from "./text.ts";
 
 export function publicIP(address: string) {
@@ -171,7 +172,5 @@ export function playlistTitle({ station, stream: s }: Entry) {
 }
 
 export function playlist(entries: Entry[]) {
-  const lines = ["#EXTM3U"];
-  for (const entry of entries) lines.push(`#EXTINF:-1,${playlistTitle(entry)}`, entry.stream.url);
-  return `${lines.join("\r\n")}\r\n`;
+  return playlistText(entries.map((entry) => ({ title: playlistTitle(entry), url: entry.stream.url })));
 }

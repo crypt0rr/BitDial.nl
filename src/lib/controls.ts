@@ -1,8 +1,6 @@
-export function get<T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = document): T {
-  const element = root.querySelector<T>(selector);
-  if (!element) throw new Error(`Missing ${selector}`);
-  return element;
-}
+import { get, notify } from "./page.ts";
+import "./saved.ts";
+
 const theme = get("#theme");
 function applyTheme(dark: boolean) {
   document.documentElement.classList.toggle("dark", dark);
@@ -36,15 +34,13 @@ theme.onclick = () => {
     /* Keep the current tab usable. */
   }
 };
-const toast = get("#toast");
-let timer: number;
 for (const el of document.querySelectorAll("article")) {
   const code = get("code", el),
     copy = get(".copy", el);
   copy.onclick = async () => {
     try {
       await navigator.clipboard.writeText(code.textContent ?? "");
-      toast.textContent = "Stream URL copied";
+      notify("Stream URL copied");
       copy.classList.add("copied");
       window.setTimeout(() => copy.classList.remove("copied"), 2000);
     } catch {
@@ -53,12 +49,8 @@ for (const el of document.querySelectorAll("article")) {
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
-      toast.textContent = "URL selected. Use your device’s Copy command.";
+      notify("URL selected. Use your device’s Copy command.");
     }
-    window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      toast.textContent = "";
-    }, 3500);
   };
 }
 
