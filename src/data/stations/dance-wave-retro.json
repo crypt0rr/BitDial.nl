@@ -1,0 +1,27 @@
+{
+  "name": "Dance Wave Retro!",
+  "genres": ["90s", "Dance"],
+  "languages": [],
+  "country": "HU",
+  "website": "https://dancewave.online",
+  "streams": [
+    {
+      "id": "dance-wave-retro-flac",
+      "url": "http://stream1.dancewave.online:8080/retrodance.flac.ogg",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "Djam Radio",
+  "genres": ["Eclectic", "Funk", "Soul", "Jazz"],
+  "languages": [],
+  "country": "FR",
+  "website": "https://www.djam.radio",
+  "streams": [
+    {
+      "id": "djam-radio-flac",
+      "url": "https://stream.djam.radio/djamradio-flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
