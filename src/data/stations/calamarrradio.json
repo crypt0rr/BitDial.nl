@@ -1,0 +1,27 @@
+{
+  "name": "Calamarrradio",
+  "genres": ["Eclectic"],
+  "languages": [],
+  "country": "ES",
+  "website": "http://www.calamarrradio.org",
+  "streams": [
+    {
+      "id": "calamarrradio-flac",
+      "url": "http://www.calamarrradio.org:8000/stream",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
