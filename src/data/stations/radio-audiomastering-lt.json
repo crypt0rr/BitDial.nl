@@ -21,7 +21,8 @@
         "reference": "FLAC STREAMINFO",
         "verified": "2026-12-28"
       },
-      "status": "published"
+      "status": "archived",
+      "archive": { "date": "2026-12-29", "reason": "Genre unknown" }
     }
   ]
 }
