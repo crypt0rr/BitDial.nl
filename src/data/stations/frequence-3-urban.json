@@ -1,0 +1,28 @@
+{
+  "name": "Fréquence 3 Urban",
+  "network": "Fréquence 3",
+  "genres": ["Hip-Hop", "Rap", "R&B"],
+  "languages": [],
+  "country": "FR",
+  "website": "https://www.frequence3.com",
+  "streams": [
+    {
+      "id": "frequence-3-urban-flac",
+      "url": "https://frequence3.net-radio.fr/frequence3urban.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
