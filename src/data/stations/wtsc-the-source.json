@@ -7,7 +7,7 @@
   "streams": [
     {
       "id": "wtsc-the-source-flac",
-      "url": "http://radio.clarkson.edu:8000/WTSCHigh",
+      "url": "https://radio.clarkson.edu/streams/WTSCHigh",
       "codec": "FLAC",
       "container": "Ogg",
       "bitDepth": 16,
@@ -19,7 +19,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-28"
+        "verified": "2026-12-29"
       },
       "status": "published"
     }
