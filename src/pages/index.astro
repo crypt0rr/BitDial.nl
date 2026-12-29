@@ -1,5 +1,14 @@
 ---
-import { Search, SlidersHorizontal, Download, ChevronDown, ArrowDownAZ, ArrowUpRight } from "@lucide/astro";
+import {
+  Search,
+  SlidersHorizontal,
+  Download,
+  ChevronDown,
+  ArrowDownAZ,
+  ArrowUpRight,
+  LinkHorizontal,
+  Star,
+} from "@lucide/astro";
 import Layout from "../components/Layout.astro";
 import Station from "../components/Station.astro";
 import { presets } from "../lib/catalog.ts";
@@ -99,12 +108,18 @@ const choices = presets.map((p) => ({ ...p, count: rows.filter((r) => p.matches(
       </button>
       <div class="js" id="chips"></div>
       <div class="subbar">
-        <div class="presets js" role="group" aria-label="Quality presets">
+        <div class="presets js" role="group" aria-label="Station lists">
           {choices.map((p) => (
             <button data-preset={p.id} aria-pressed={p.id === "all" ? "true" : "false"}>
               {p.name} <span>{p.count}</span>
             </button>
           ))}
+          <button data-preset="mine" aria-pressed="false">
+            <Star size={14} /> My stations <span>0</span>
+          </button>
+          <button data-preset="shared" aria-pressed="false" hidden>
+            Shared list <span>0</span>
+          </button>
         </div>
         <div class="sorting">
           <span role="status" id="count">
@@ -121,6 +136,19 @@ const choices = presets.map((p) => ({ ...p, count: rows.filter((r) => p.matches(
             <ChevronDown size={14} />
           </label>
         </div>
+      </div>
+      <div id="selection" hidden>
+        <span></span>
+        <button id="save-shown">
+          <Star size={15} /> Save these stations
+        </button>
+        <button id="download-shown">
+          <Download size={15} /> Download M3U
+        </button>
+        <button id="copy-link">
+          <LinkHorizontal size={15} /> Copy link
+        </button>
+        <button id="forget">Remove from My stations</button>
       </div>
       <noscript>Copy a stream address and paste it into your player’s “Open network stream” field.</noscript>
       <div class="list">
