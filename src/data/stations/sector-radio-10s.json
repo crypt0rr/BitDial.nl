@@ -8,7 +8,7 @@
   "streams": [
     {
       "id": "sector-radio-10s-flac",
-      "url": "http://89.223.45.5:8000/zed-flac",
+      "url": "https://sectorradio.com/stream/zed-flac",
       "codec": "FLAC",
       "container": "Ogg",
       "bitDepth": 24,
@@ -20,7 +20,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-28"
+        "verified": "2026-12-29"
       },
       "status": "published",
       "note": "Also known as SECTOR Zed."

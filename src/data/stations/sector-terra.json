@@ -8,7 +8,7 @@
   "streams": [
     {
       "id": "sector-terra-flac",
-      "url": "http://89.223.45.5:8000/terra-flac",
+      "url": "https://sectorradio.com/stream/terra-flac",
       "codec": "FLAC",
       "bitDepth": 24,
       "sampleRate": 48000,
@@ -19,7 +19,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-28"
+        "verified": "2026-12-29"
       },
       "status": "published",
       "container": "Ogg"

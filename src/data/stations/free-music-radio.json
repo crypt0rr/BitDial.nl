@@ -7,7 +7,7 @@
   "streams": [
     {
       "id": "free-music-radio-flac",
-      "url": "http://stream.freemusicradio.nl:8100/stream.oga",
+      "url": "https://centova.mediastreamhost.nl/proxy/freemusicradio/stream.oga",
       "codec": "FLAC",
       "container": "Ogg",
       "sampleRate": 48000,
@@ -19,7 +19,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-28"
+        "verified": "2026-12-29"
       },
       "status": "published"
     }

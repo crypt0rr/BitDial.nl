@@ -7,7 +7,7 @@
   "streams": [
     {
       "id": "le-son-parisien-flac",
-      "url": "http://stream.lesonparisien.com/live.flac",
+      "url": "https://stream.lesonparisien.com/live.flac",
       "codec": "FLAC",
       "container": "Ogg",
       "sampleRate": 44100,
@@ -19,7 +19,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-28"
+        "verified": "2026-12-29"
       },
       "status": "published"
     }

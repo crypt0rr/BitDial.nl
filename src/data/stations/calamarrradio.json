@@ -3,7 +3,7 @@
   "genres": ["Eclectic"],
   "languages": [],
   "country": "ES",
-  "website": "http://www.calamarrradio.org",
+  "website": "https://www.calamarrradio.org/",
   "streams": [
     {
       "id": "calamarrradio-flac",
