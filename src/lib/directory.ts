@@ -1,7 +1,5 @@
 import { getCollection } from "astro:content";
-import { published } from "./catalog.ts";
-
-const regions = new Intl.DisplayNames(["en"], { type: "region" });
+import { countryName, published } from "./catalog.ts";
 
 /** Everyday names that Intl leaves out. Only the search box uses them. */
 export const countryAliases: Record<string, string> = {
@@ -18,7 +16,7 @@ export async function directory() {
   return published(stations.map((s) => s.data)).map((entry) => ({
     ...entry,
     slug: slugs.get(entry.station) as string,
-    country: entry.station.country ? (regions.of(entry.station.country) ?? "Unknown") : "Unknown",
+    country: countryName(entry.station.country) || "Unknown",
   }));
 }
 
