@@ -1,0 +1,27 @@
+{
+  "name": "H2O La Radio du Lac d'Annecy",
+  "genres": [],
+  "languages": ["French"],
+  "country": "FR",
+  "website": "https://www.h2oradio.fr",
+  "streams": [
+    {
+      "id": "h2o-la-radio-du-lac-d-annecy-flac",
+      "url": "https://master.net-radio.fr/h2oradio.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
