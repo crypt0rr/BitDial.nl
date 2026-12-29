@@ -1,0 +1,28 @@
+{
+  "name": "Magic Radio",
+  "network": "Magic Radio",
+  "genres": ["80s", "Oldies"],
+  "languages": [],
+  "country": "FR",
+  "website": "https://magic-radio.net",
+  "streams": [
+    {
+      "id": "magic-radio-flac",
+      "url": "https://mp3.magic-radio.net/flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
