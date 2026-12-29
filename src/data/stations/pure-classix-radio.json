@@ -1,0 +1,27 @@
+{
+  "name": "Pure Classix Radio",
+  "genres": ["60s", "70s", "80s", "Oldies"],
+  "languages": [],
+  "country": "NL",
+  "website": "https://www.pureclassics.nl",
+  "streams": [
+    {
+      "id": "pure-classix-radio-flac",
+      "url": "https://mscp4.live-streams.nl:8142/flac.ogg",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 24,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "Danubius Rádió",
+  "genres": ["Pop"],
+  "languages": [],
+  "country": "HU",
+  "website": "https://danubiusradio.hu",
+  "streams": [
+    {
+      "id": "danubius-radio-flac",
+      "url": "https://stream.danubiusradio.hu/danubius_HiFi",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
