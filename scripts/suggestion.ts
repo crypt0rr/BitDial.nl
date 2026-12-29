@@ -5,7 +5,7 @@ import { z } from "zod";
 import { presets, published, type Station, stationSchema, streamSchema } from "../src/lib/catalog.ts";
 import { audioFailure, measurements } from "./audio-signal.ts";
 import { folder, readStations } from "./catalog.ts";
-import { checkSuggestion, type Result, resultSchema } from "./monitor.ts";
+import { checkSuggestion, explain, type Result, resultSchema } from "./monitor.ts";
 
 const observationSchema = resultSchema
   .pick({ format: true, audio: true, redirectsToHttp: true })
@@ -30,10 +30,12 @@ type Suggestion =
   | { message: string; path: string; station: Station; observation: z.infer<typeof observationSchema> };
 
 // Accept the original form and the expanded form. Only named, single-line
-// inputs become catalog data. Additional details are for reviewers.
+// inputs become catalog data. Additional details are for reviewers and may
+// contain headings of their own, so stop reading at that section.
 function readForm(body: string) {
-  const sections = body.replaceAll("\r\n", "\n").split(/^### /m);
-  if (sections.shift()?.trim() || !sections.pop()?.startsWith("Additional details\n")) return;
+  const [inputs, details] = body.replaceAll("\r\n", "\n").split(/^### Additional details[ \t]*$/m);
+  const sections = inputs.split(/^### /m);
+  if (details === undefined || sections.shift()?.trim()) return;
   const labels = ["Station name", "Stream URL", "Replaces stream ID"];
   if (sections.length !== labels.length) labels.push("Country", "Genres", "Network", "Website", "Languages");
   if (sections.length !== labels.length) return;
@@ -42,30 +44,42 @@ function readForm(body: string) {
     if (!sections[i].startsWith(`${label}\n`)) return;
     const value = sections[i].slice(label.length).trim();
     if (value.includes("\n")) return;
-    values.push(value === "_No response_" ? "" : value);
+    // Pages collapse repeated spaces, so keep the catalog text identical to what they show.
+    values.push(value === "_No response_" ? "" : value.replace(/\s+/g, " "));
   }
   const [name, url, replaces, country, genres, network, website, languages] = values;
   if (name && url) return { name, url, replaces, country, genres, network, website, languages };
 }
 
-function tags(value = "") {
+// Ignore case, spaces and punctuation, so "hip hop" matches Hip-Hop.
+const plain = (value: string) => value.toLowerCase().replace(/[\s\p{P}]/gu, "") || value;
+
+function tags(spellings: Map<string, string>, value = "") {
   const unique = new Map<string, string>();
   for (const item of value.split(",")) {
     const tag = item.trim();
-    if (tag && !unique.has(tag.toLowerCase())) unique.set(tag.toLowerCase(), tag);
+    if (tag && !unique.has(plain(tag))) unique.set(plain(tag), spellings.get(plain(tag)) ?? tag);
   }
   return [...unique.values()];
 }
 
 const metadataSchema = stationSchema.omit({ name: true, streams: true });
 
+// Unicode normalization leaves these letters whole.
+const latin = new Map(
+  Object.entries({ ß: "ss", æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i" }),
+);
+
+// Filenames and stream IDs are permanent, so return nothing instead of dropping other letters.
+// Only a bracketed name in another script is left out: "Example (Пример)" becomes example.
 function slug(name: string) {
-  return name
+  const text = name
     .normalize("NFKD")
     .toLowerCase()
-    .replace(/\p{M}/gu, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replace(/[\p{M}\p{Lm}\p{Cf}]/gu, "")
+    .replace(/\p{L}/gu, (letter) => latin.get(letter) ?? letter)
+    .replace(/\([^()]*\)/g, (part) => (/\p{L}/u.test(part) && !/[a-z]/.test(part) ? "" : part));
+  return /[^a-z\P{L}]/u.test(text) ? "" : text.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
 // Keep catalog names literal in GitHub comments, even when they contain Markdown.
@@ -76,7 +90,9 @@ function stationLabel(name: string) {
 
 type Check = (
   target: Pick<Result, "id" | "url">,
-) => Promise<Pick<Result, "outcome" | "format" | "audio" | "redirectsToHttp"> & { verified?: string }>;
+) => Promise<
+  Pick<Result, "outcome" | "reason" | "format" | "audio" | "redirectsToHttp"> & { verified?: string }
+>;
 export async function suggest(
   body: string,
   files = readStations(),
@@ -92,14 +108,20 @@ export async function suggest(
   if (!streamSchema.shape.url.safeParse(url).success)
     return {
       message:
-        "Please provide a permanent public HTTP or HTTPS stream URL without credentials, private keys or tokens.",
+        "Please provide one permanent public stream URL that starts with http:// or https://. Leave out brackets, credentials, private keys, tokens and anything after a # sign.",
     };
+  // HTML, such as a comment, can hide the real URL or a replacement from whoever reviews the rendered issue.
+  if (Object.values(input).some((value) => value?.includes("<")))
+    return { message: "Please leave the < sign out of the form. It can hide other parts of the issue." };
   const address = new URL(url);
+  // HTTP and HTTPS on one address serve the same stream. Only its own replacement may switch between them.
+  const location = ({ protocol, host, pathname, search }: URL, id: string) =>
+    (id === replaces ? protocol : "") + host + pathname + search;
 
   const stations = [...files.keys()];
   const matches = stations.flatMap((station) =>
     station.streams
-      .filter((stream) => new URL(stream.url).href === address.href)
+      .filter((stream) => location(new URL(stream.url), stream.id) === location(address, stream.id))
       .map((stream) => ({ station, stream })),
   );
   // A previously archived URL may now belong to a published stream.
@@ -115,13 +137,22 @@ export async function suggest(
     };
   }
 
+  const base = slug(name);
+  // Archived stations have no page, so there is no “Suggest a new URL” link to send anyone to.
+  const same = stations.filter((s) =>
+    replaces ? s.streams.some((stream) => stream.id === replaces) : base && slug(s.name) === base,
+  );
+  if (same.length && same.every((s) => s.streams.every((stream) => stream.status === "archived")))
+    return {
+      message: `**Archived station.** The URL is new, but ${stationLabel(same[0].name)} is archived and no longer listed. Ask a maintainer to restore it with this address.`,
+    };
+
   const existing = published(stations).find((e) => e.stream.id === replaces);
   if (replaces && (!existing || existing.station.name !== name))
     return {
       message:
-        "The station and stream ID don't match a published entry. Use “Suggest a new URL” in the station details.",
+        "The station and stream ID don't match a published entry. For a new station, leave **Replaces stream ID** blank. For a replacement, use “Suggest a new URL” in the station details.",
     };
-  const base = slug(name);
   const id = replaces || `${base}-flac`;
   const path = existing ? files.get(existing.station) : join(folder, `${base}.json`);
   if (!path || (!existing && (!base || !streamSchema.shape.id.safeParse(id).success)))
@@ -152,12 +183,18 @@ export async function suggest(
   }
 
   const { country, genres, languages, website, network } = replaces ? {} : input;
+  // Filters and related stations compare exact text, so reuse the catalog's spelling.
+  const spellings = new Map(
+    stations
+      .flatMap((s) => [...s.genres, ...s.languages, s.network ?? ""])
+      .map((text) => [plain(text), text]),
+  );
   const metadata = metadataSchema.safeParse({
     country: country?.toUpperCase() || null,
-    genres: tags(genres),
-    languages: tags(languages),
+    genres: tags(spellings, genres),
+    languages: tags(spellings, languages),
     website: website || null,
-    ...(network && { network }),
+    ...(network && { network: spellings.get(plain(network)) ?? network }),
   });
   if (!metadata.success) {
     const field = metadata.error.issues[0].path[0];
@@ -171,7 +208,7 @@ export async function suggest(
     if (field === "website")
       return {
         message:
-          "Provide a public HTTP or HTTPS website without credentials or tokens, or leave Website blank.",
+          "Start the website with http:// or https:// and leave out credentials, tokens and anything after a # sign, or leave Website blank.",
       };
     return {
       message:
@@ -180,26 +217,34 @@ export async function suggest(
   }
   const {
     outcome,
+    reason,
     audio,
     format,
     redirectsToHttp,
     verified = new Date().toISOString().slice(0, 10),
   } = await check({ id, url });
   if (audioFailure(outcome)) {
-    const reason = {
+    const fault = {
       silent: "The stream contained at least 18 continuous seconds below −60 dBFS in a 20-second sample.",
       stalled: "The stream stopped before 20 seconds of audio could be decoded.",
       undecodable: "The stream returned a FLAC header but its audio could not be decoded.",
     }[outcome];
     return {
-      message: `**Audio check needs review.** ${reason} No PR was opened. Please test the direct URL in your player and ask a maintainer to reapply \`check-stream\` when audio is available.`,
+      message: `**Audio check needs review.** ${fault} No PR was opened. Please test the direct URL in your player and ask a maintainer to reapply \`check-stream\` when audio is available.`,
     };
   }
+  if (outcome === "unexpected")
+    return {
+      message:
+        "The address did not return audio. A web page or a playlist file such as M3U or PLS cannot be listed. Open it and submit the stream address it points to.",
+    };
   if (outcome !== "ok")
     return {
-      message: `The stream check returned **${outcome}**. Please check the direct stream URL and mention any access restrictions.`,
+      message: `The stream check returned **${explain({ outcome, reason })}**. Please check the direct stream URL and mention any access restrictions.`,
     };
-  if (format?.codec !== "FLAC")
+  if (format && format.codec !== "FLAC")
+    return { message: `This stream uses ${format.codec}, a lossy format. BitDial lists lossless streams.` };
+  if (!format)
     return {
       message:
         "No supported FLAC header was found. Please provide the broadcaster’s format information for manual review.",

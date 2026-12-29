@@ -30,8 +30,7 @@ jobs:
       - name: Validate the proposed catalog and generated site
         if: steps.suggestion.outputs.path
         run: |
-          npx playwright install --with-deps chromium
-          npm run validate
+          # Show the edit first, so it is still there when a check fails.
           {
             echo '## Proposed station edit'
             echo
@@ -39,6 +38,8 @@ jobs:
             cat "$RUNNER_TEMP/station.patch"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          npx playwright install --with-deps chromium
+          npm run validate
         env:
           ASTRO_TELEMETRY_DISABLED: "1"
           WRANGLER_SEND_METRICS: "false"
@@ -82,13 +83,14 @@ jobs:
           VALIDATED: ${{ needs.check.outputs.validated }}
   feedback:
     needs: [check, propose]
-    if: always() && (needs.check.result == 'success' || needs.check.result == 'failure')
+    # A check that reaches its time limit counts as cancelled.
+    if: always() && needs.check.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
       issues: write
     steps:
-      - name: Reply only if the reviewed suggestion is still current
+      - name: Reply while the suggestion is open and approved
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number }}
@@ -100,24 +102,28 @@ jobs:
           REPLY: ${{ needs.propose.outputs.reply }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > current.json
-          if ! jq -e --slurpfile event "$GITHUB_EVENT_PATH" '
-            .body == $event[0].issue.body and .state == "open" and
-            any(.labels[]; .name == "check-stream")
-          ' current.json >/dev/null; then
-            echo "Suggestion changed, closed or no longer labeled. Skipping comment."
+          if ! jq -e '.state == "open" and any(.labels[]; .name == "check-stream")' current.json >/dev/null; then
+            echo "Suggestion closed or no longer labeled. Skipping comment."
             exit 0
           fi
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           {
             echo "### [BitDial stream check]($run)"
-            if [[ "$RESULT" != "success" ]]; then
+            if ! jq -e --slurpfile event "$GITHUB_EVENT_PATH" '.body == $event[0].issue.body' current.json >/dev/null; then
+              echo "The suggestion was edited after it was labeled, so this result covers an earlier version. Review the latest version, then remove and reapply the check-stream label."
+              if [[ -n "$REPLY" ]]; then printf '\n%s\n' "$REPLY"; fi
+            elif [[ "$RESULT" != "success" && -n "$FILE" ]]; then
+              # The measurements still help. The "next step" does not apply without a PR.
+              printf '%s\n\n' "${MESSAGE%'**Next step:**'*}"
+              echo "The site checks did not pass with this station, so no PR was opened. A maintainer can find the proposed edit and the failing check in the run."
+            elif [[ "$RESULT" != "success" ]]; then
               echo "Validation could not finish. A maintainer can inspect the run logs."
             else
               printf '%s\n' "$MESSAGE"
               if [[ -n "$REPLY" ]]; then
                 printf '\n%s\n' "$REPLY"
-              elif [[ "$PROPOSAL" == "failure" ]]; then
-                echo "Validation passed, but the PR step failed. A maintainer can inspect the run logs."
+              elif [[ "$PROPOSAL" == "failure" || "$PROPOSAL" == "cancelled" ]]; then
+                printf '\n%s\n' "Validation passed, but the PR step did not finish. A maintainer can inspect the run logs."
               elif [[ -n "$FILE" && -n "$ARTIFACT" ]]; then
                 printf '\n[Review the edit to %s](%s) or [download the validated patch](%s) (ZIP, available for 14 days).\n' "$FILE" "$run" "$ARTIFACT"
               fi

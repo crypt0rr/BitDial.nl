@@ -141,6 +141,23 @@ test("the issue template populates the exact station file reconstructed for the 
   assert.equal(stationEdit(replay.path, replay.station).digest, edit.digest);
 });
 
+test("known genres, languages and networks reuse the catalog's spelling", async () => {
+  const known: Station = { ...station, genres: ["Hip-Hop", "R&B"], network: "SECTOR" };
+  const body = form("New", url, undefined, {
+    Genres: "hip hop, HIP-HOP, r&b, Polka",
+    Network: "sector",
+    Languages: "german, Dutch",
+  });
+  const result = await suggest(body, new Map([[known, path]]), async () => ({
+    outcome: "ok",
+    audio,
+    format,
+  }));
+  assert.deepEqual(result.station?.genres, ["Hip-Hop", "R&B", "Polka"]);
+  assert.deepEqual(result.station?.languages, ["German", "Dutch"]);
+  assert.equal(result.station?.network, "SECTOR");
+});
+
 test("original issues and blank optional fields produce the same station", async () => {
   const legacy = `### Station name\n\nÉcho FM\n\n### Stream URL\n\n${url}\n\n### Replaces stream ID\n\n_No response_\n\n### Additional details\n\nGenre is 90s`;
   const check = async () => ({ outcome: "ok" as const, audio, format, verified: "2026-12-27" });
@@ -148,6 +165,21 @@ test("original issues and blank optional fields produce the same station", async
   assert.ok(result.station);
   assert.deepEqual(result.station, (await suggest(form(), files, check)).station);
   assert.deepEqual(result.station.genres, []);
+});
+
+test("stray spaces and tabs in names and tags are collapsed", async () => {
+  const body = form("Écho  \tFM", url, undefined, {
+    Genres: "Smooth  Jazz,\u00a0Pop",
+    Network: "Écho\u00a0 Radio",
+  });
+  const { station } = await suggest(body, files, async () => ({ outcome: "ok", audio, format }));
+  assert.equal(station?.name, "Écho FM");
+  assert.deepEqual(station?.genres, ["Smooth Jazz", "Pop"]);
+  assert.equal(station?.network, "Écho Radio");
+  const broken = await suggest(form("New", `${url} extra`), files, async () =>
+    assert.fail("unexpected request"),
+  );
+  assert.equal(broken.path, undefined);
 });
 
 test("invalid station metadata is rejected before probing", async () => {
@@ -243,6 +275,10 @@ test("unsafe, duplicate and ambiguous suggestions cannot trigger a request", asy
     form("New", `${url}\n### Stream URL\n\nhttp://unsafe.example.org`),
     form("New", `${url}\npath=other`),
     form("..."),
+    form("<!-- New"),
+    form("> <!-- New"),
+    form("New <details>"),
+    form("New", `${url}<details>`),
   ]) {
     const result = await suggest(body, catalog, async () => assert.fail("unexpected network request"));
     assert.equal(result.path, undefined);
@@ -250,18 +286,50 @@ test("unsafe, duplicate and ambiguous suggestions cannot trigger a request", asy
 });
 
 test("unavailable, unverifiable and unsupported streams get feedback without a patch", async () => {
-  const observations: Pick<Result, "outcome" | "format">[] = [
-    { outcome: "denied" },
-    { outcome: "unexpected" },
-    { outcome: "ok" },
-    { outcome: "ok", format: { codec: "Opus", container: "Ogg" } },
-    { outcome: "ok", format: { ...format, sampleRate: 32000 } },
+  const observations: [Pick<Result, "outcome" | "audio" | "format">, RegExp][] = [
+    [{ outcome: "denied" }, /denied.*access restrictions/],
+    [{ outcome: "unexpected" }, /web page or a playlist file/],
+    [{ outcome: "ok" }, /No supported FLAC header/],
+    [{ outcome: "ok", format: { codec: "Opus", container: "Ogg" } }, /Opus, a lossy format/],
+    [{ outcome: "ok", audio, format: { ...format, sampleRate: 32000 } }, /outside the catalog/],
   ];
-  for (const observation of observations) {
+  for (const [observation, feedback] of observations) {
     const result = await suggest(form(), files, async (s) => ({ ...s, ...observation }));
     assert.equal(result.station, undefined);
-    assert.ok(result.message);
+    assert.match(result.message, feedback);
   }
+  const expired = { outcome: "error", reason: "CERT_HAS_EXPIRED" } as const;
+  const { message } = await suggest(form(), files, async () => expired);
+  assert(message.includes("returned **error (`CERT_HAS_EXPIRED`)**"));
+});
+
+test("common form mistakes name the field to change", async () => {
+  for (const [body, feedback] of [
+    [form("New", "radio.example.org/live.flac"), /starts with http/],
+    [form("New", `<${url}>`), /brackets/],
+    [form("New", url, "None"), /new station, leave \*\*Replaces stream ID\*\* blank/],
+    [form("New", url, undefined, { Website: "https://radio.example.org/#/live" }), /website.*after a #/],
+  ] as const) {
+    const result = await suggest(body, files, async () => assert.fail("unexpected request"));
+    assert.match(result.message, feedback);
+  }
+});
+
+test("headings in Additional details stay with the reviewers", async () => {
+  const [inputs] = form().split("Editorial details");
+  const check = async () => ({ outcome: "ok" as const, audio, format, verified: "2026-12-27" });
+  const { station } = await suggest(form(), files, check);
+  assert.ok(station);
+  for (const details of [
+    "### Restrictions\n\nNone",
+    "```\n### ffprobe\n```",
+    "### Stream URL\n\nhttps://other.example.org/live\n\n### Additional details\n\nMore",
+    "",
+  ])
+    assert.deepEqual((await suggest((inputs + details).trimEnd(), files, check)).station, station);
+  // Headings above that section still make the form ambiguous.
+  for (const body of [`### Notes\n\n${form()}`, form().replace("### Country", "### Notes\n\n### Country")])
+    assert.equal((await suggest(body, files, async () => assert.fail("unexpected request"))).path, undefined);
 });
 
 test("duplicate URLs identify the stream and take precedence over naming conflicts", async () => {
@@ -284,6 +352,20 @@ test("duplicate URLs identify the stream and take precedence over naming conflic
   assert.match(current.message, /Duplicate URL.*published.*Original.*`other`/);
   assert.doesNotMatch(current.message, /Naming conflict|radio\.example\.org|[\r\n]/i);
   assert.equal(current.path, undefined);
+});
+
+test("switching a listed address between HTTP and HTTPS is a replacement, not a new station", async () => {
+  const twin = other.url.replace("https:", "http:");
+  const added = await suggest(form("New", twin), files, async () => assert.fail("unexpected probe"));
+  assert.match(added.message, /Duplicate URL.*published.*Original.*`other`/);
+  const foreign = await suggest(form("Original", twin, stream.id), files, async () => assert.fail());
+  assert.match(foreign.message, /Duplicate URL.*`other`/);
+  const replaced = await suggest(form("Original", twin, "other"), files, async () => ({
+    outcome: "ok",
+    audio,
+    format,
+  }));
+  assert.equal(replaced.station?.streams[1].url, twin);
 });
 
 test("new URLs identify name, filename and stream ID conflicts before probing", async () => {
@@ -312,6 +394,37 @@ test("new URLs identify name, filename and stream ID conflicts before probing", 
   assert.doesNotMatch(idOnly.message, /filename/);
 });
 
+test("a new URL for an archived station asks for restoration instead of a missing page", async () => {
+  const archive = { date: "2026-01-01", reason: "Repeated 404 responses" };
+  const archived: Station = { ...station, streams: [{ ...stream, status: "archived", archive }] };
+  for (const replaces of [undefined, stream.id]) {
+    const result = await suggest(form("Original", url, replaces), new Map([[archived, path]]), async () =>
+      assert.fail("unexpected probe"),
+    );
+    assert.equal(result.path, undefined);
+    assert.match(result.message, /Archived station.*Original.*maintainer.*restore/);
+    assert.doesNotMatch(result.message, /Suggest a new URL/);
+  }
+  // A station that still has a published variant keeps its page and its link.
+  const partly: Station = { ...archived, streams: [...archived.streams, other] };
+  const listed = await suggest(form("Original"), new Map([[partly, path]]), async () => assert.fail());
+  assert.match(listed.message, /Naming conflict.*Suggest a new URL/);
+  // An archived record of the same name does not affect a listed station.
+  const successor: Station = { ...station, streams: [other] };
+  const twins = new Map([
+    [archived, path],
+    [successor, "src/data/stations/original-2.json"],
+  ]);
+  const taken = await suggest(form("Original"), twins, async () => assert.fail("unexpected probe"));
+  assert.match(taken.message, /Naming conflict/);
+  const moved = await suggest(form("Original", url, "other"), twins, async () => ({
+    outcome: "ok",
+    audio,
+    format,
+  }));
+  assert.equal(moved.path, "src/data/stations/original-2.json");
+});
+
 test("sensitive query parameters get field-specific feedback before probing", async () => {
   const sensitive = `${url}?API-Key=synthetic-value`;
   for (const [body, field] of [
@@ -322,6 +435,31 @@ test("sensitive query parameters get field-specific feedback before probing", as
     assert(result.message.includes(field));
     assert.doesNotMatch(result.message, /synthetic-value/);
   }
+});
+
+test("permanent filenames keep every letter or need a manual choice", async () => {
+  const check = async () => ({ outcome: "ok" as const, audio, format });
+  for (const [name, file] of [
+    ["Radio Złote Przeboje", "radio-zlote-przeboje"],
+    ["Østfold & Møre", "ostfold-more"],
+    ["Weißblau", "weissblau"],
+    ["Işık FM", "isik-fm"],
+    ["1Slavic (Первое Славянское)", "1slavic"],
+    ["Radio X (90)", "radio-x-90"],
+  ]) {
+    const { path, station } = await suggest(form(name), files, check);
+    assert.equal(path, `src/data/stations/${file}.json`);
+    assert.equal(station?.streams[0].id, `${file}-flac`);
+    assert.equal(station?.name, name);
+  }
+  for (const name of ["東京 Jazz", "Радио 90", "Радио (Radio)", "Radio P\u0430radise"]) {
+    const { path, message } = await suggest(form(name), files, async () => assert.fail("unexpected request"));
+    assert.equal(path, undefined);
+    assert.match(message, /manually chosen file name/);
+  }
+  // Invisible characters cannot disguise a listed name.
+  const twin = await suggest(form("Orig\u200binal"), files, async () => assert.fail("unexpected request"));
+  assert.match(twin.message, /Naming conflict/);
 });
 
 test("country feedback precedes probing and allows blank or lowercase codes", async () => {

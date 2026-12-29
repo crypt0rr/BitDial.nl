@@ -1,17 +1,33 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "security:minimumReleaseAgeNpm"],
   "timezone": "Europe/Amsterdam",
   "rangeStrategy": "pin",
   "automerge": false,
-  "lockFileMaintenance": { "enabled": true },
+  "lockFileMaintenance": { "enabled": true, "schedule": ["* * * * 1"] },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/validate\\.yml$/"],
+      "matchStrings": ["--package=(?<depName>[a-z-]+)@(?<currentValue>[\\d.]+)"],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/validate\\.yml$/"],
+      "matchStrings": ["go run (?<depName>github\\.com/[\\w-]+/[\\w-]+)/\\S+@(?<currentValue>v[\\d.]+)"],
+      "datasourceTemplate": "go"
+    }
+  ],
   "packageRules": [
     {
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "groupName": "routine updates",
-      "schedule": ["before 6am on monday"]
+      "schedule": ["* * * * 1"]
     },
-    { "matchManagers": ["nvm"], "matchPackageNames": ["node"], "allowedVersions": "<27" }
+    { "matchManagers": ["nvm"], "matchPackageNames": ["node"], "allowedVersions": "<27" },
+    { "matchPackageNames": ["typescript"], "allowedVersions": "<7" }
   ],
+  "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": { "schedule": ["at any time"], "groupName": null }
 }
