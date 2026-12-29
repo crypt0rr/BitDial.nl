@@ -71,13 +71,14 @@ test("names, genres, networks and countries are searchable, and every order appl
   }
 });
 
-test("each row shows the quality, the limits and the links of its stream", async ({ page }) => {
+test("each row shows the country, the quality, the limits and the links of its stream", async ({ page }) => {
   await page.goto("/");
   const rows = await page.locator("article").evaluateAll((articles) =>
     articles.map((row) => {
       const link = (text: string) =>
         Array.from(row.querySelectorAll("a")).find((a) => a.textContent?.includes(text))?.href;
       return {
+        place: row.querySelector(".country")?.textContent?.trim(),
         quality: row.querySelector(".quality")?.textContent?.replace(/\s+/g, " "),
         warnings: Array.from(row.querySelectorAll(".warnings span"), (el) => el.textContent),
         website: link("Station website"),
@@ -86,8 +87,9 @@ test("each row shows the quality, the limits and the links of its stream", async
     }),
   );
   expect(rows).toHaveLength(entries.length);
-  for (const [i, { station, stream: s }] of entries.entries()) {
-    const { quality, warnings, website, report } = rows[i];
+  for (const [i, { station, stream: s, country }] of entries.entries()) {
+    const { place, quality, warnings, website, report } = rows[i];
+    expect(place, s.id).toBe(country);
     expect(quality, s.id).toContain(s.codec);
     expect(quality, s.id).toContain(`${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz`);
     expect(warnings, s.id).toEqual([
