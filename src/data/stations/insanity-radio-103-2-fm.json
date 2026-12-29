@@ -1,0 +1,27 @@
+{
+  "name": "Insanity Radio 103.2 FM",
+  "genres": [],
+  "languages": ["English"],
+  "country": "GB",
+  "website": "https://insanityradio.com",
+  "streams": [
+    {
+      "id": "insanity-radio-103-2-fm-flac",
+      "url": "https://stream.cor.insanityradio.com/insanity.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
