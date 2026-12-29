@@ -1,0 +1,28 @@
+{
+  "name": "1st Greek 80s FLAC Radio",
+  "network": "New Age Radio",
+  "genres": ["60s", "70s", "80s", "90s"],
+  "languages": [],
+  "country": "GR",
+  "website": "https://newageradio.gr",
+  "streams": [
+    {
+      "id": "1st-greek-80s-flac-radio-flac",
+      "url": "https://stream.newageradio.gr/listen/80s/radio.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
