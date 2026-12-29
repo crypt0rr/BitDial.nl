@@ -1,0 +1,27 @@
+{
+  "name": "The Cheese",
+  "genres": ["80s", "90s", "00s", "Pop"],
+  "languages": ["English"],
+  "country": "NZ",
+  "website": "https://thecheese.co.nz",
+  "streams": [
+    {
+      "id": "the-cheese-flac",
+      "url": "https://station.thecheese.co.nz/listen/the_cheese/flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
