@@ -1,0 +1,27 @@
+{
+  "name": "440HzRadio",
+  "genres": ["Pop"],
+  "languages": [],
+  "country": "DE",
+  "website": null,
+  "streams": [
+    {
+      "id": "440hzradio-flac",
+      "url": "https://stream01.radionetzwerk.net/listen/440hzradio/440hz.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

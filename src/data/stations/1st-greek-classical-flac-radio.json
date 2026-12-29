@@ -1,0 +1,28 @@
+{
+  "name": "1st Greek Classical FLAC Radio",
+  "network": "New Age Radio",
+  "genres": ["Classical"],
+  "languages": [],
+  "country": "GR",
+  "website": "https://newageradio.gr",
+  "streams": [
+    {
+      "id": "1st-greek-classical-flac-radio-flac",
+      "url": "https://stream.newageradio.gr/listen/classical/radio.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
