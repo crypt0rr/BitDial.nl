@@ -69,6 +69,8 @@ export async function publishSuggestion(options: {
   )
     return;
 
+  // The PR never quotes free text. Only tell the reviewer that there is some.
+  const details = issue.body.split(/^### Additional details[ \t]*$/m)[1]?.trim();
   const author = contributorSchema.safeParse(current.user).data;
   const action = existsSync(path) ? "Replace stream URL for" : "Add station";
   const pr = await createStationPull(api, app, {
@@ -82,6 +84,11 @@ export async function publishSuggestion(options: {
       `Closes #${issue.number}`,
       ...(author ? [`Suggested by @${author.login}`] : []),
       message,
+      ...(details && details !== "_No response_"
+        ? [
+            `**The suggestion has additional details.** Read them in #${issue.number} and add what listeners need to know as a \`note\`.`,
+          ]
+        : []),
       `[Validated edit and checks](https://github.com/${repo}/actions/runs/${run}) for \`${path}\`.`,
     ].join("\n\n"),
   });

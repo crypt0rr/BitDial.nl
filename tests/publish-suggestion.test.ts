@@ -124,8 +124,18 @@ for (const replacement of [false, true]) {
     assert.match(pr.body, /Closes #7/);
     assert.ok(pr.body.includes("| Format | Ogg FLAC |\n| Bit depth | 24-bit |\n| Sample rate | 96 kHz |"));
     assert.doesNotMatch(pr.body, /Untrusted|@example/);
+    assert.match(pr.body, /additional details.*in #7/);
   });
 }
+
+test("a pull request mentions additional details only when there are any", async (t) => {
+  const { options } = await checked();
+  const { issue } = options.event;
+  issue.body = issue.body.replace(/Untrusted.*/, "_No response_");
+  const { writes } = github(t, issue.body);
+  await publishSuggestion(options);
+  assert.doesNotMatch(writes[2].payload.body, /additional details/);
+});
 
 test("bots, deleted accounts and invalid identities get no attribution", async (t) => {
   const { options } = await checked();
