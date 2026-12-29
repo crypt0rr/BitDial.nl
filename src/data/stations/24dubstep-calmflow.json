@@ -1,0 +1,28 @@
+{
+  "name": "24Dubstep CalmFlow",
+  "network": "24Dubstep.pl",
+  "genres": ["Chillstep", "Chill", "Ambient"],
+  "languages": [],
+  "country": "PL",
+  "website": "https://24dubstep.pl",
+  "streams": [
+    {
+      "id": "24dubstep-calmflow-flac",
+      "url": "https://stream.24dubstep.pl/listen/chillstep/hifi",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
