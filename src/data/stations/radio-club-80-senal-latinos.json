@@ -20,10 +20,9 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-28"
+        "verified": "2026-12-29"
       },
-      "status": "published",
-      "redirectsToHttp": true
+      "status": "published"
     }
   ]
 }
