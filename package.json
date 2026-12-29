@@ -1,6 +1,7 @@
 {
   "name": "bitdial",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "packageManager": "npm@12.2.3",
   "scripts": {

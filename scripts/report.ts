@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { deflateSync, inflateSync } from "node:zlib";
 import { presets, type Stream } from "../src/lib/catalog.ts";
 import { differences } from "./audio-format.ts";
 import { audioFailure } from "./audio-signal.ts";
@@ -9,12 +9,33 @@ import { createStationPull, type Pull, repository } from "./github.ts";
 import {
   advance,
   eligible,
+  explain,
   formatReport,
   type History,
   historySchema,
   scanSchema,
   signalReport,
 } from "./monitor.ts";
+import { stationEdit } from "./suggestion.ts";
+
+// GitHub refuses an issue above 65,536 characters. Shorten the list for people and never the state.
+export function issueBody(text: string, state: History) {
+  const json = Buffer.from(JSON.stringify(state));
+  // Compress only a large state. After a revert, an older version can still read the others.
+  const saved = `<!-- state:${(json.length > 30000 ? deflateSync(json) : json).toString("base64")} -->`;
+  const room = 65000 - saved.length;
+  const list =
+    text.length > room
+      ? `${text.slice(0, text.lastIndexOf("\n", room))}\n\n**The list is too long for an issue. The summary of the last check has all of it.**`
+      : text;
+  return `${list}\n\n${saved}`;
+}
+export function readState(body?: string): History {
+  const saved = body?.match(/<!-- state:([a-zA-Z0-9+/=]+) -->/)?.[1];
+  if (!saved) return { lastRun: "", failures: [] };
+  const data = Buffer.from(saved, "base64");
+  return historySchema.parse(JSON.parse(String(data[0] === 0x78 ? inflateSync(data) : data)));
+}
 
 export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: unknown) {
   const {
@@ -38,10 +59,7 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   }
   const issues = await api<Issue[]>("issues?creator=github-actions%5Bbot%5D&state=open&per_page=100");
   let issue = issues.find((i) => i.title === title);
-  const stored = issue?.body?.match(/<!-- state:([a-zA-Z0-9+/=]+) -->/)?.[1];
-  const history: History = stored
-    ? historySchema.parse(JSON.parse(Buffer.from(stored, "base64").toString()))
-    : { lastRun: "", failures: [] };
+  const history = readState(issue?.body);
   if (mode === "prepare") {
     writeFileSync("history.json", JSON.stringify(history));
     return;
@@ -53,16 +71,21 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   const { results, observedAt: now } = scan;
   const latest = await api<{ sha: string }>("commits/main");
   const retry = history.lastRun === run;
-  if (latest.sha !== sha) return;
+  // The run still succeeds. Explain why the tracking issue stays as it is.
+  const skip = (reason: string) =>
+    console.log(`::notice title=Scan not used::${reason} The next scheduled run continues from the issue.`);
+  // A merge during the scan does not change what the streams sent. A rerun can miss stations added since.
+  const moved = latest.sha !== sha;
+  if (moved && attempt !== "1") return skip("A newer commit is on main.");
   if (retry) {
-    if (!history.proposalsPending || history.observedAt !== now) return;
-  } else if (history.observedAt !== undefined && now <= history.observedAt) return;
+    if (!history.proposalsPending || history.observedAt !== now) return skip("This run was already saved.");
+  } else if (history.observedAt !== undefined && now <= history.observedAt)
+    return skip("A newer scan was already saved.");
   const streams = entries.map((e) => e.stream);
   const next: History | null = retry ? history : advance(history, run, now, streams, results);
-  const state = next ?? history;
+  const pausedSince = history.pausedSince ?? now;
+  const state: History = next ?? { ...history, observedAt: now, pausedSince };
   const formats = formatReport(streams, results);
-  if (env.GITHUB_STEP_SUMMARY)
-    appendFileSync(env.GITHUB_STEP_SUMMARY, `${formats.markdown}\n\n${signalReport(results)}\n`);
   if (formats.mismatches || formats.unknown) {
     console.log(
       `::warning title=Stream format review::Mismatched formats ${formats.mismatches} · Unverified formats ${formats.unknown}. See the run summary.`,
@@ -71,16 +94,30 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   const lines = [
     `Last check [${new Date(now).toISOString()}](https://github.com/${repo}/actions/runs/${run})`,
   ];
-  if (!next)
+  if (!next) {
+    const down = results.filter((r) => r.outcome !== "ok" && r.outcome !== "deferred");
+    const hosts = Map.groupBy(down, (r) => new URL(r.url).hostname);
     lines.push(
-      "**Monitoring paused for this run. Check for an incomplete scan or a widespread outage. Failure counts were preserved.**",
+      `**Monitoring paused since ${new Date(pausedSince).toISOString()} because of an incomplete scan or a widespread outage. Failure counts were preserved.**`,
+      `This run checked ${results.length} of ${streams.length} streams. ${down.length} on ${hosts.size} hosts were unavailable.`,
+      ...[...hosts].map(
+        ([host, list]) => `- ${host} · ${list.map((r) => `${r.id} ${explain(r)}`).join(", ")}`,
+      ),
     );
-  const archiveEnabled = Boolean(
-    app && env.ARCHIVE_PROPOSALS === "true" && issue && now - Date.parse(issue.created_at) >= 14 * day,
-  );
+  } else if (state.pausedSince !== undefined)
+    lines.push(
+      `**Many streams have been unavailable since ${new Date(state.pausedSince).toISOString()}. Counting has resumed.**`,
+    );
+  // Archive proposals wait two weeks so that the first reports can be reviewed.
+  const archiveFrom = (issue ? Date.parse(issue.created_at) : now) + 14 * day;
+  const archiveRequested = Boolean(app && env.ARCHIVE_PROPOSALS === "true");
+  const archiveEnabled = archiveRequested && now >= archiveFrom;
   const formatEnabled = Boolean(app && env.FORMAT_PROPOSALS === "true");
+  const archiveStatus = archiveRequested
+    ? `start ${new Date(archiveFrom).toISOString().slice(0, 10)}`
+    : "off";
   lines.push(
-    `Archive proposals ${archiveEnabled ? "enabled" : "off"} · Format proposals ${formatEnabled ? "enabled" : "off"}. Human approval required.`,
+    `Archive proposals ${archiveEnabled ? "enabled" : archiveStatus} · Format proposals ${formatEnabled ? "enabled" : "off"}. Human approval required.`,
   );
   if (state.audioStarted !== undefined && now - state.audioStarted < 7 * day)
     lines.push(
@@ -94,61 +131,109 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   const recovered = history.failures.filter(
     (f) => !state.failures.some((n) => n.id === f.id && n.url === f.url),
   );
-  for (const f of recovered) lines.push(`Recovered or replaced — ${f.id}`);
+  for (const f of recovered) {
+    const current = streams.some((s) => s.id === f.id && s.url === f.url);
+    lines.push(`${current ? "Recovered" : "Archived, removed or replaced"} — ${f.id}`);
+  }
   for (const f of state.failures) {
     const regional = entries.find((e) => e.stream.id === f.id)?.stream.restriction;
+    // The catalog already records why this runner is refused.
     const action =
-      eligible(f, state.audioStarted) && !regional
-        ? "Archive candidate"
-        : now - f.first >= day
-          ? "Review"
-          : "Retry";
+      regional && f.outcome === "denied"
+        ? "Restricted"
+        : eligible(f, state.audioStarted) && !regional
+          ? "Archive candidate"
+          : f.last - f.first >= day
+            ? "Review"
+            : "Retry";
+    const pause =
+      f.retryAt && f.retryAt > now
+        ? ` · server asked to wait until ${new Date(f.retryAt).toISOString()}`
+        : "";
     lines.push(
-      `- **${action}** · ${f.id} · ${f.outcome} · ${f.count} ${f.count === 1 ? "check" : "checks"} since ${new Date(f.first).toISOString()}`,
+      `- **${action}** · ${f.id} · ${explain(f)} · ${f.count} ${f.count === 1 ? "check" : "checks"} since ${new Date(f.first).toISOString()}${pause}`,
     );
+  }
+  // Each recovery clears the streak, so a stream that keeps dropping out never reaches a review above.
+  for (const { id, checks } of state.recent ?? []) {
+    const down = checks.split("x").length - 1;
+    const streak = state.failures.find((f) => f.id === id);
+    if (down >= 5 && !(streak && streak.last - streak.first >= day))
+      lines.push(`- **Unstable** · ${id} · unavailable in ${down} of the last ${checks.length} checks`);
   }
   if (!state.failures.length && next)
     lines.push("All published endpoints returned recognized media headers.");
+  if (env.GITHUB_STEP_SUMMARY)
+    appendFileSync(
+      env.GITHUB_STEP_SUMMARY,
+      `${[...lines, formats.markdown, signalReport(results)].join("\n\n")}\n`,
+    );
   const save = async () => {
-    const body = [
-      ...lines,
-      formats.markdown,
-      `<!-- state:${Buffer.from(JSON.stringify(state)).toString("base64")} -->`,
-    ].join("\n\n");
+    const body = issueBody([...lines, formats.markdown].join("\n\n"), state);
     issue = await api<Issue>(issue ? `issues/${issue.number}` : "issues", issue ? "PATCH" : "POST", {
       title,
       body,
     });
   };
-  // Keep one actionable issue across stations. Never close it on a partial scan.
-  if (next) {
-    const alertTitle = "BitDial audio signal needs review";
-    const alert = issues.find((i) => i.title === alertTitle);
-    const affected = next.failures.filter((f) => audioFailure(f.outcome) && f.count >= 3);
-    if (affected.length) {
-      const body = [
-        "Please check playback and regional restrictions before considering an archive.",
-        ...affected.map(
-          (f) =>
-            `- **${f.id}** · ${f.outcome} · ${f.count} consecutive checks since ${new Date(f.first).toISOString()}`,
-        ),
-        `[Audio measurements](https://github.com/${repo}/actions/runs/${run})`,
-      ].join("\n");
-      await api(alert ? `issues/${alert.number}` : "issues", alert ? "PATCH" : "POST", {
-        title: alertTitle,
-        body,
+  // Edits notify nobody. Mention the owner when the review issue opens and once for each stream added to it.
+  // The state keeps the mentioned streams, so an issue that the owner closes by hand stays closed for them.
+  // A failure here must not lose the scan. The next one tries again.
+  const owner = `@${repo.split("/")[0]}`;
+  const notify = async () => {
+    const alertTitle = "BitDial streams need review";
+    // The first version used another title. Rename such an issue instead of leaving it open for good.
+    const alert = issues.find((i) => [alertTitle, "BitDial audio signal needs review"].includes(i.title));
+    const due = new Map<string, string>();
+    // Never close the issue on a partial scan. An outage that lasts needs a person too.
+    const outage = state.pausedSince !== undefined && now - state.pausedSince >= day;
+    if (!next && !outage) return;
+    if (outage)
+      due.set(
+        "Monitoring",
+        `${next ? "many streams unavailable" : "paused"} since ${new Date(pausedSince).toISOString()}`,
+      );
+    for (const f of state.failures) {
+      const expected =
+        f.outcome === "denied" && entries.find((e) => e.stream.id === f.id)?.stream.restriction;
+      if (!expected && (f.last - f.first >= day || (audioFailure(f.outcome) && f.missing >= 3)))
+        due.set(f.id, `${explain(f)} · ${f.count} checks since ${new Date(f.first).toISOString()}`);
+    }
+    for (const c of changes)
+      if (c.format.codec !== "FLAC" && c.last - c.first >= day)
+        due.set(c.id, `now ${c.format.codec} · ${c.count} checks since ${new Date(c.first).toISOString()}`);
+    const list = (items: [string, string][]) =>
+      items.map(([id, detail]) => `- **${id}** · ${detail}`).join("\n");
+    const added = [...due].filter(([id]) => !state.announced?.includes(id));
+    const content = {
+      title: alertTitle,
+      body: [
+        `${owner} Please check playback, the broadcaster's website and regional restrictions before archiving or replacing a stream.`,
+        list([...due]),
+        `[Latest check and audio measurements](https://github.com/${repo}/actions/runs/${run})`,
+      ].join("\n\n"),
+    };
+    if (added.length && alert)
+      await api(`issues/${alert.number}/comments`, "POST", {
+        body: `${owner} More streams need review.\n\n${list(added)}`,
       });
-    } else if (alert) await api(`issues/${alert.number}`, "PATCH", { state: "closed" });
-  }
+    else if (added.length) await api("issues", "POST", content);
+    // Save before the edit below, which can fail without repeating the mention.
+    const changed = added.length || due.size !== (state.announced?.length ?? 0);
+    state.announced = due.size ? [...due.keys()] : undefined;
+    if (changed) await save();
+    if (alert) await api(`issues/${alert.number}`, "PATCH", due.size ? content : { state: "closed" });
+  };
   const requested = env.ARCHIVE_PROPOSALS === "true" || env.FORMAT_PROPOSALS === "true";
-  if (!next || !requested) {
-    if (next) delete next.proposalsPending;
-    await save();
-    return;
-  }
   // Checkpoint before any App requests. A retry can finish proposals without recounting this scan.
-  next.proposalsPending = true;
+  if (next) next.proposalsPending = (requested && !moved) || undefined;
   await save();
+  // This checkout is out of date by now, so a later run mentions the owner and handles PRs.
+  if (moved)
+    return console.log(
+      "::notice title=Mentions and PRs wait::main changed during this scan. The tracking issue has the result, and the next run without a merge continues from it.",
+    );
+  await notify().catch((error) => console.log(`::warning title=Review issue not updated::${error}`));
+  if (!next || !requested) return;
   if (!app) throw new Error("Scan saved but proposal authentication failed");
   const errors: unknown[] = [];
   async function tryProposal<T>(description: string, action: () => Promise<T>) {
@@ -178,16 +263,13 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
       const record = JSON.parse(readFileSync(entry.path, "utf8"));
       const target = record.streams.find((s: Stream) => s.id === variant.id);
       Object.assign(target, variant);
-      const json = execFileSync("node_modules/.bin/biome", ["format", `--stdin-file-path=${entry.path}`], {
-        input: JSON.stringify(record),
-      });
       const pr = await createStationPull(api, app, {
         base: sha,
         branch: `${branch}-${attempt}`,
         path: entry.path,
-        json,
+        json: stationEdit(entry.path, record).json,
         title: message,
-        body,
+        body: `${body}\n\n${owner} Please review.`,
       });
       lines.push(pr.html_url);
       return pr.number;
@@ -236,17 +318,18 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
       const branch = `bitdial-archive/${f.id}/${f.missingSince}/${run}`;
       const message = `Archive unavailable stream ${f.id}`;
       const evidence = audioFailure(f.outcome)
-        ? `${f.count} consecutive audio checks reported **${f.outcome}** since ${new Date(f.first).toISOString()}. [Inspect the latest measurements](https://github.com/${repo}/actions/runs/${run}) and verify playback independently.`
+        ? `${f.missing} consecutive audio checks reported **${f.outcome}** since ${new Date(f.missingSince).toISOString()}. [Inspect the latest measurements](https://github.com/${repo}/actions/runs/${run}) and verify playback independently.`
         : `${f.missing} consecutive 404/410 results since ${new Date(f.missingSince).toISOString()}. Latest HTTP ${f.outcome}.`;
       const affected = presets
         .filter((p) => p.matches(entry.stream))
         .map((p) => p.file)
         .join(", ");
+      const recent = next.recent?.find((r) => r.id === f.id && r.url === f.url)?.checks;
       f.proposal = await propose(
         entry,
         branch,
         message,
-        `<!-- bitdial:${f.id} -->\n${evidence}\n\nAffected playlists — ${affected}. Check for a replacement URL or regional restriction before approving.`,
+        `<!-- bitdial:${f.id} -->\n${evidence} Recent checks, oldest first — \`${recent}\`. An x is a failure.\n\nAffected playlists — ${affected}. Check for a replacement URL or regional restriction before approving.`,
         {
           ...entry.stream,
           status: "archived",

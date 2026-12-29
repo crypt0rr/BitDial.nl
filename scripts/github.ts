@@ -1,14 +1,29 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { setTimeout } from "node:timers/promises";
 
-export function repository(repo: string, token: string) {
+// Repeat a failed read once. Repeating a write could open a second branch or PR.
+async function read(send: () => Promise<Response>, pause: number) {
+  const response = await send().catch(() => null);
+  if (response && response.status < 500) return response;
+  await setTimeout(pause);
+  return send();
+}
+
+export function repository(repo: string, token: string, pause = 2000) {
   return async function api<T>(path: string, method = "GET", body?: unknown, auth = token): Promise<T> {
-    const response = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
-      method,
-      headers: { Authorization: `Bearer ${auth}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) throw new Error(`GitHub ${method} ${path}: ${response.status}`);
+    const send = () =>
+      fetch(`https://api.github.com/repos/${repo}/${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${auth}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(30000),
+      });
+    const response = method === "GET" ? await read(send, pause) : await send();
+    if (!response.ok) {
+      const reason = (await response.text()).replace(/\s+/g, " ").slice(0, 300);
+      throw new Error(`GitHub ${method} ${path}: ${response.status} ${reason}`);
+    }
     return response.json() as Promise<T>;
   };
 }
