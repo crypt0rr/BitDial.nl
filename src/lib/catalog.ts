@@ -106,7 +106,7 @@ export type Station = z.infer<typeof stationSchema>;
 export type Stream = z.infer<typeof streamSchema>;
 export type Entry = { station: Station; stream: Stream };
 /** The name in a note such as "Also known as SECTOR Nota." Other notes hold remarks and old figures. */
-export const otherName = (note = "") => note.match(/^Also known as (.+)\.$/)?.[1] ?? "";
+export const otherName = (note = "") => note.match(/^(?:Also|Formerly) known as (.+)\.$/)?.[1] ?? "";
 
 export function published(stations: Station[], validate = true): Entry[] {
   const ids = new Set<string>(),
