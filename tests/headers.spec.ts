@@ -17,20 +17,15 @@ test("Workers serves the directory with restrictive browser policies", async ({ 
   }
   expect(permissions).toContain("clipboard-write=(self)");
   const policy = headers["content-security-policy"].split(/;\s*/);
-  for (const directive of [
-    "default-src",
-    "frame-ancestors",
-    "object-src",
-    "base-uri",
-    "form-action",
-    "connect-src",
-  ]) {
+  for (const directive of ["default-src", "frame-ancestors", "object-src", "base-uri", "form-action"]) {
     expect(policy).toContain(`${directive} 'none'`);
   }
   for (const directive of ["script-src", "style-src", "img-src", "font-src"]) {
     expect(policy).toContain(`${directive} 'self'`);
   }
-  expect(policy).toContain("media-src https:");
+  // The player reads streams itself and hands the audio to the browser as a blob.
+  expect(policy).toContain("media-src https: blob:");
+  expect(policy).toContain("connect-src https:");
   await expect(
     page.locator("style, [style], script:not([src]):not([type='application/ld+json'])"),
   ).toHaveCount(0);
