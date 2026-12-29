@@ -1,3 +1,5 @@
+import { fold } from "./text.ts";
+
 // Importing this from controls.ts would create a shared chunk and an extra round trip before search works.
 function get<T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = document): T {
   const element = root.querySelector<T>(selector);
@@ -5,7 +7,6 @@ function get<T extends HTMLElement = HTMLElement>(selector: string, root: Parent
   return element;
 }
 
-const normalize = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const query = get<HTMLInputElement>("#query");
 const sort = get<HTMLSelectElement>("#sort");
 const options = get("#options");
@@ -15,14 +16,23 @@ const boxes = Array.from(options.querySelectorAll("input"));
 const presets = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-preset]"));
 const list = get("#rows");
 const rows = Array.from(list.querySelectorAll("article"), (el) => {
-  const { name, genre = "", country = "", network = "", depth = "", rate = "", presets = "" } = el.dataset;
+  const {
+    name,
+    genre = "",
+    country = "",
+    network = "",
+    also = "",
+    depth = "",
+    rate = "",
+    presets = "",
+  } = el.dataset;
   return {
     el,
     country,
     depth: parseInt(depth, 10),
     rate: parseFloat(rate),
     presets: presets.split(" "),
-    search: normalize([name, genre, country, network].join(" ")),
+    search: fold([name, genre, country, network, also].join(" ")),
   };
 });
 let preset = "all";
@@ -58,7 +68,7 @@ function update(historyMode: "push" | "replace" | "none" = "push") {
     reset.onclick = clear;
     chips.append(reset);
   }
-  const words = normalize(query.value.trim()).split(/\s+/);
+  const words = fold(query.value.trim()).split(/\s+/);
   let count = 0;
   for (const row of rows) {
     row.el.hidden =

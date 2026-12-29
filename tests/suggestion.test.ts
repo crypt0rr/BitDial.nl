@@ -298,9 +298,13 @@ test("unavailable, unverifiable and unsupported streams get feedback without a p
     assert.equal(result.station, undefined);
     assert.match(result.message, feedback);
   }
-  const expired = { outcome: "error", reason: "CERT_HAS_EXPIRED" } as const;
-  const { message } = await suggest(form(), files, async () => expired);
-  assert(message.includes("returned **error (`CERT_HAS_EXPIRED`)**"));
+  for (const [observation, text] of [
+    [{ outcome: "error", reason: "CERT_HAS_EXPIRED" }, "returned **error (`CERT_HAS_EXPIRED`)**"],
+    [{ outcome: "unexpected", reason: "text/html" }, "did not return audio (`text/html`)."],
+  ] as const) {
+    const { message } = await suggest(form(), files, async () => observation);
+    assert(message.includes(text));
+  }
 });
 
 test("common form mistakes name the field to change", async () => {

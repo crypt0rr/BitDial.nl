@@ -16,10 +16,13 @@ You can leave the audio specifications to the reviewer. Once a maintainer [appro
 
 Copy [an example station](src/data/stations/munich-vinyl-radio.json) to a unique lowercase, hyphenated JSON filename in [the catalog](src/data/stations/). Use one file per channel and one entry in `streams` per variant. Keep the filename stable after publication because it determines the station page URL, for example `/stations/munich-vinyl-radio/`. The [schema and playlist rules](src/lib/catalog.ts) are shared by the build and validation tools.
 
+- Give every station its own name. Add a city, country or channel name if two broadcasters share one.
 - Keep stream IDs stable and unique even if the broadcaster changes the URL. Publish only public, credential-free HTTP(S) addresses. Keep ports, paths and capitalization intact.
 - Use an ISO two-letter country code for the broadcaster and a separate `restriction` for geographical limits. Enter `null` for an unknown country, website or channel count and empty arrays for unknown genres or languages.
+- Reuse the spelling of existing genres, languages and networks. Validation rejects variants such as `hip hop` beside `Hip-Hop`, which would become separate filters.
 - List the main genre first. It picks the symbol on the station's artwork, such as a piano for classical or a guitar for rock. Channels with the same `network` share a color. The [genre rules](src/lib/cover.ts) use a neutral radio symbol for genres they do not recognize. Do not add station logos, which belong to the broadcasters.
-- Use integer Hz and bits per sample. For FLAC, use `{"mode":"variable"}` unless a sourced typical or measured bitrate is available. Measured values require kbps, source, measurement duration in seconds and date.
+- Use integer Hz and bits per sample. Set `container` to `Ogg`, `Native FLAC`, `MP4`, `CAF` or `WAV`, or leave it out if unknown. For FLAC, use `{"mode":"variable"}` unless a sourced typical or measured bitrate is available. Measured values require kbps, source, measurement duration in seconds and date.
+- A `note` such as `Also known as SECTOR Nota.` or `Formerly known as OpenSky Radio.` makes another name searchable.
 - Record where the audio specifications came from in `source`. Use `supplied`, `broadcaster` or `measured`. Add `verified` in YYYY-MM-DD format only after checking the specifications.
 - To withdraw a variant, set `status` to `archived` and include `archive` with `date` and `reason`. The build omits archived entries. To republish, set `status` back to `published` and remove `archive`.
 

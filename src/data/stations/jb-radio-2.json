@@ -21,6 +21,7 @@
         "verified": "2026-12-28"
       },
       "status": "published",
+      "note": "Format varied on 2026-12-28. The stream reported 24-bit at 15:58 UTC and 16-bit at 22:27 UTC.",
       "container": "Ogg"
     }
   ]

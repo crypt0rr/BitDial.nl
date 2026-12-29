@@ -3,6 +3,15 @@ import { published } from "./catalog.ts";
 
 const regions = new Intl.DisplayNames(["en"], { type: "region" });
 
+/** Everyday names that Intl leaves out. Only the search box uses them. */
+export const countryAliases: Record<string, string> = {
+  CZ: "Czech Republic",
+  GB: "UK Great Britain England",
+  NL: "Holland",
+  TR: "Turkey",
+  US: "USA America",
+};
+
 export async function directory() {
   const stations = await getCollection("stations");
   const slugs = new Map(stations.map(({ id, data }) => [data, id]));

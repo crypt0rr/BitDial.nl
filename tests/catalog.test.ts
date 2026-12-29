@@ -3,6 +3,7 @@ import test from "node:test";
 import { readCatalog } from "../scripts/catalog.ts";
 import { playlist, presets, publicURL, published, stationSchema } from "../src/lib/catalog.ts";
 import { countryFlag } from "../src/lib/flag.ts";
+import { fold } from "../src/lib/text.ts";
 
 const [{ station, stream }] = readCatalog();
 test("only public addresses and clean metadata", () => {
@@ -33,17 +34,61 @@ test("only public addresses and clean metadata", () => {
     assert.equal(stationSchema.safeParse({ ...station, ...change }).success, false);
   }
 });
+test("reject unknown containers, contradictory redirects and future dates", () => {
+  const valid = (change: object) =>
+    stationSchema.safeParse({ ...station, streams: [{ ...stream, redirectsToHttp: undefined, ...change }] })
+      .success;
+  const verified = (days: number) => ({
+    ...stream.source,
+    verified: new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10),
+  });
+  assert(valid({ container: "Ogg" }));
+  assert(!valid({ container: "OGG" }));
+  assert(valid({ url: "https://radio.example.org/live", redirectsToHttp: true }));
+  assert(!valid({ url: "http://radio.example.org/live", redirectsToHttp: true }));
+  assert(valid({ source: verified(0) }));
+  assert(!valid({ source: verified(30) }));
+});
 test("reject duplicates and hide archived variants", () => {
   assert.throws(() => published([station, station]), /Duplicate stream ID/);
   assert.throws(
     () => published([station, { ...station, streams: [{ ...stream, id: "other" }] }]),
     /Duplicate stream URL/,
   );
+  const other = { ...stream, id: "other", url: "https://radio.example.org/other" };
+  assert.throws(
+    () => published([station, { ...station, streams: [other] }]),
+    /Two stations are called .+ Add a city/,
+  );
+  assert.equal(published([{ ...station, streams: [stream, other] }]).length, 2);
   const archived = stationSchema.parse({
     ...station,
     streams: [{ ...stream, status: "archived", archive: { date: "2026-12-01", reason: "gone" } }],
   });
   assert.deepEqual(published([archived]), []);
+});
+test("one genre, language or network cannot appear under two spellings", () => {
+  const other = { ...stream, id: "other", url: "https://radio.example.org/other" };
+  const both = (first: object, second: object) => () =>
+    published([
+      { ...station, genres: [], languages: [], network: undefined, streams: [stream], ...first },
+      {
+        ...station,
+        genres: [],
+        languages: [],
+        network: undefined,
+        name: "Other",
+        streams: [other],
+        ...second,
+      },
+    ]);
+  assert.throws(both({ genres: ["Hip-Hop"] }, { genres: ["hip hop"] }), /genres: Hip-Hop or hip hop/);
+  assert.throws(both({ genres: ["Drum & Bass"] }, { genres: ["Drum and Bass"] }), /one spelling/);
+  assert.throws(
+    both({ network: "RadioTEDU" }, { network: "Radio Tedu" }),
+    /network: RadioTEDU or Radio Tedu/,
+  );
+  assert.equal(both({ genres: ["Rock"], network: "Jazz" }, { genres: ["Hard Rock", "JAZZ"] })().length, 2);
 });
 test("import distribution and exact preset boundaries", () => {
   const sample = (
@@ -69,10 +114,23 @@ test("import distribution and exact preset boundaries", () => {
     ]),
     /^#EXTM3U\r\n#EXTINF:-1,München \(Germany only\)/,
   );
+  // Players must not take part of the name for an artist.
+  assert.match(
+    playlist([
+      {
+        station: { ...station, name: "GGRN - Global Radio" },
+        stream: { ...stream, restriction: "Germany, Austria" },
+      },
+    ]),
+    /#EXTINF:-1,GGRN: Global Radio \(Germany; Austria\) \[/,
+  );
 });
 
 test("publication links reject credential parameters without disclosing their values", () => {
-  for (const key of ["ToKeN", "X-Amz-Signature", "api_Key", "access%5Ftoken", "password", "auth"]) {
+  for (const key of [
+    ...["ToKeN", "X-Amz-Signature", "X-Amz-Credential", "api_Key", "access_key", "access%5Ftoken"],
+    ...["password", "pwd", "auth", "wmsAuthSign", "sig", "session_id"],
+  ]) {
     const url = `https://radio.example.org/live?station=2&${key}=synthetic-value`;
     assert(publicURL(url), "temporary redirect URLs remain eligible for destination checks");
     const result = stationSchema.safeParse({
@@ -87,7 +145,10 @@ test("publication links reject credential parameters without disclosing their va
     );
     assert.doesNotMatch(result.error.message, /synthetic-value/);
   }
-  for (const url of ["https://radio.example.org/live", "https://radio.example.org/?station=2&format=flac"]) {
+  for (const url of [
+    "https://radio.example.org/live",
+    "https://radio.example.org/?station=2&author=dj&format=flac",
+  ]) {
     stationSchema.parse({
       ...station,
       website: url,
@@ -102,4 +163,17 @@ test("country validation is independent of SVG availability", () => {
   assert.match(countryFlag("GB") ?? "", /<svg/);
   assert.equal(countryFlag("GB", "tests/fixtures"), null);
   assert.equal(countryFlag(null), null);
+});
+
+test("search text ignores accents, apostrophes, hyphens and letters without a decomposition", () => {
+  for (const [typed, name] of [
+    ["frequence 3", "Fréquence 3"],
+    ["La Pop’ulaire", "La Pop'ulaire"],
+    ["la populaire", "La Pop'ulaire"],
+    ["radio lodz", "Radio Łódź"],
+    ["tromso grossstadt", "Tromsø Großstadt"],
+    ["hiphop", "Hip-Hop"],
+    ["drum and bass", "Drum & Bass"],
+  ])
+    assert.equal(fold(typed), fold(name));
 });

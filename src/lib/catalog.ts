@@ -1,6 +1,7 @@
 import regions from "flag-icons/country.json" with { type: "json" };
 import ipaddr from "ipaddr.js";
 import { z } from "zod";
+import { tagKey } from "./text.ts";
 
 export function publicIP(address: string) {
   return ipaddr.isValid(address) && ipaddr.parse(address).range() === "unicast";
@@ -30,11 +31,16 @@ const link = z
     (value) =>
       publicURL(value) &&
       ![...new URL(value).searchParams.keys()].some((key) =>
-        /token|password|signature|secret|auth|^key$|api[-_]?key/i.test(key),
+        /token|passw|pwd|secret|signature|credential|session|jwt|auth(?!ors?$)|(api|access)[-_]?key|^(key|pass|sig)$/i.test(
+          key,
+        ),
       ),
     "Expected a public HTTP(S) URL without credentials or private query parameters",
   );
-const date = z.iso.date();
+// Time zones differ by less than a day.
+const date = z.iso
+  .date()
+  .refine((day) => Date.parse(day) < Date.now() + 86_400_000, "Expected a date that is not in the future");
 const bitrate = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("variable") }),
   z.strictObject({ mode: z.literal("typical"), kbps: z.int().positive(), source: link }),
@@ -54,7 +60,8 @@ export const streamSchema = z
       .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
     url: link,
     codec: z.enum(["FLAC", "ALAC", "PCM"]),
-    container: text.optional(),
+    // The monitor compares these names exactly. "OGG" would read as a changed format.
+    container: z.enum(["Ogg", "Native FLAC", "MP4", "CAF", "WAV"]).optional(),
     bitDepth: z.union([z.literal(16), z.literal(24), z.literal(32)]),
     sampleRate: z.int().min(44100).max(768000),
     channels: z.int().min(1).max(32).nullable(),
@@ -73,6 +80,10 @@ export const streamSchema = z
   .refine(
     (s) => (s.status === "archived") === Boolean(s.archive),
     "Archived streams require a reason and date",
+  )
+  .refine(
+    (s) => !(s.redirectsToHttp && s.url.startsWith("http:")),
+    "Remove redirectsToHttp, which only applies to HTTPS addresses",
   );
 
 const tags = z
@@ -94,12 +105,24 @@ export const stationSchema = z.strictObject({
 export type Station = z.infer<typeof stationSchema>;
 export type Stream = z.infer<typeof streamSchema>;
 export type Entry = { station: Station; stream: Stream };
+/** The name in a note such as "Also known as SECTOR Nota." Other notes hold remarks and old figures. */
+export const otherName = (note = "") => note.match(/^(?:Also|Formerly) known as (.+)\.$/)?.[1] ?? "";
 
-export function published(stations: Station[]): Entry[] {
+export function published(stations: Station[], validate = true): Entry[] {
   const ids = new Set<string>(),
-    urls = new Set<string>();
+    urls = new Set<string>(),
+    names = new Map<string, Station>(),
+    spellings = new Map<string, string>();
   const entries: Entry[] = [];
   for (const station of stations) {
+    // Filters, artwork colors and related stations compare exact text.
+    for (const field of ["genres", "languages", "network"] as const)
+      for (const tag of [station[field] ?? []].flat()) {
+        const key = `${field} ${tagKey(tag)}`;
+        const known = spellings.get(key) ?? tag;
+        if (validate && known !== tag) throw new Error(`Use one spelling in ${field}: ${known} or ${tag}`);
+        spellings.set(key, tag);
+      }
     for (const stream of station.streams) {
       if (ids.has(stream.id)) throw new Error(`Duplicate stream ID: ${stream.id}`);
       ids.add(stream.id);
@@ -107,6 +130,11 @@ export function published(stations: Station[]): Entry[] {
       const canonical = new URL(stream.url).href;
       if (urls.has(canonical)) throw new Error(`Duplicate stream URL: ${stream.url}`);
       urls.add(canonical);
+      // Page titles must differ. Several streams of one station share a page.
+      const name = station.name.toLowerCase();
+      if (validate && (names.get(name) ?? station) !== station)
+        throw new Error(`Two stations are called ${station.name}. Add a city, country or channel name.`);
+      names.set(name, station);
       entries.push({ station, stream });
     }
   }
@@ -126,14 +154,14 @@ export const presets = [
   },
 ];
 
+// VLC and Strawberry read "A - B" as artist and title. VLC also splits at the first comma.
+export function playlistTitle({ station, stream: s }: Entry) {
+  const name = station.name + (s.restriction ? ` (${s.restriction})` : "");
+  return `${name.replaceAll(" - ", ": ").replaceAll(",", ";")} [${s.codec} ${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz]`;
+}
+
 export function playlist(entries: Entry[]) {
   const lines = ["#EXTM3U"];
-  for (const { station, stream: s } of entries) {
-    const access = s.restriction ? ` (${s.restriction})` : "";
-    lines.push(
-      `#EXTINF:-1,${station.name}${access} [${s.codec} ${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz]`,
-      s.url,
-    );
-  }
+  for (const entry of entries) lines.push(`#EXTINF:-1,${playlistTitle(entry)}`, entry.stream.url);
   return `${lines.join("\r\n")}\r\n`;
 }

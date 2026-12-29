@@ -1,5 +1,6 @@
 {
   "name": "Radio Energy Is On",
+  "network": "Radio Energy",
   "country": "IT",
   "genres": ["Pop", "Top 40", "Oldies"],
   "languages": [],

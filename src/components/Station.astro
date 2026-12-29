@@ -11,9 +11,9 @@ import {
   LinkHorizontal,
 } from "@lucide/astro";
 import { countryFlag } from "../lib/flag.ts";
-import { presets, type Entry } from "../lib/catalog.ts";
+import { otherName, presets, type Entry } from "../lib/catalog.ts";
 import { suggestionURL } from "../lib/suggestions.ts";
-import { stationPath } from "../lib/directory.ts";
+import { countryAliases, stationPath } from "../lib/directory.ts";
 import Cover from "./Cover.astro";
 interface Props extends Entry {
   country: string;
@@ -51,6 +51,9 @@ const details = [
   data-depth={s.bitDepth + "-bit"}
   data-rate={s.sampleRate / 1000 + " kHz"}
   data-network={station.network}
+  data-also={
+    [countryAliases[station.country ?? ""], otherName(s.note)].filter(Boolean).join(" ") || undefined
+  }
 >
   <div class="grid row">
     <div class="identity">
