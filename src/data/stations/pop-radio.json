@@ -1,0 +1,27 @@
+{
+  "name": "Pop Radio",
+  "genres": ["Pop"],
+  "languages": [],
+  "country": "CL",
+  "website": "https://www.popradio.cl",
+  "streams": [
+    {
+      "id": "pop-radio-flac",
+      "url": "https://zeus.miradio.pro/listen/popradio/flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
