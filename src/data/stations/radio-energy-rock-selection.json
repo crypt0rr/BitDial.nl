@@ -1,0 +1,28 @@
+{
+  "name": "Radio Energy Rock Selection",
+  "network": "Radio Energy",
+  "genres": ["Rock"],
+  "languages": [],
+  "country": "IT",
+  "website": "https://radioenergy.to",
+  "streams": [
+    {
+      "id": "radio-energy-rock-selection-flac",
+      "url": "https://stream.radioenergy.to/rock",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
