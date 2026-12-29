@@ -1,0 +1,27 @@
+{
+  "name": "OSDM Radio",
+  "genres": ["Death Metal"],
+  "languages": [],
+  "country": "US",
+  "website": "https://tuneintoradio1.com/public/supposed_to_rot_radio",
+  "streams": [
+    {
+      "id": "osdm-radio-flac",
+      "url": "https://tuneintoradio1.com:8060/radio.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
