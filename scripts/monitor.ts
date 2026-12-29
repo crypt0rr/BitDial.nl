@@ -60,7 +60,8 @@ export function eligible(f: z.infer<typeof failure>, audioStarted?: number) {
       f.count >= 5 &&
       f.last - f.first >= day
     );
-  return f.missing >= 5 && f.last - f.missingSince >= day;
+  // Scheduled runs can all fall at night. A shorter limit would archive stations that are only off air then.
+  return f.missing >= 5 && f.last - f.missingSince >= 4 * day;
 }
 
 export function advance(history: History, run: string, now: number, streams: Stream[], results: Result[]) {

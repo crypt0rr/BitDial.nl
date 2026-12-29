@@ -33,8 +33,9 @@ function readings(missing: string[] = []): Result[] {
 }
 function setup(t: TestContext, ids = [a.id]) {
   let state: History = { lastRun: "", failures: [] };
+  // Daily checks, so that run 4 completes the 96 hours before an archive proposal.
   for (let i = 0; i < 4; i++)
-    state = advance(state, String(i), start + i * 6 * hour, streams, readings(ids)) as History;
+    state = advance(state, String(i), start + (i - 3) * 24 * hour, streams, readings(ids)) as History;
   delete state.observedAt; // Simulate history written before scan timestamps.
   const env: NodeJS.ProcessEnv = {
     GITHUB_SHA: "base",
@@ -248,11 +249,11 @@ test("paused and deferred scans preserve a PR, denial retires it, a fresh streak
   await h.publish(result);
   assert.equal(h.pulls.length, 0);
   assert.equal(h.state().failures[0].proposal, undefined);
-  for (let i = 9; i <= 13; i++) {
+  for (let i = 9; i <= 25; i++) {
     h.env.GITHUB_RUN_ID = String(i);
     await h.publish();
+    assert.equal(h.pulls.length, i < 25 ? 0 : 1);
   }
-  assert.equal(h.pulls.length, 1);
   h.pulls.pop();
   h.env.GITHUB_RUN_ID = "14";
   await h.publish();
@@ -282,7 +283,7 @@ test("a restriction retires an otherwise eligible archive PR", async (t) => {
   h.pulls.push({
     number: 101,
     user: { type: "Bot" },
-    head: { ref: `bitdial-archive/${restricted.id}/${start}/3`, repo: { full_name: repo } },
+    head: { ref: `bitdial-archive/${restricted.id}/${start - 72 * hour}/3`, repo: { full_name: repo } },
     body: `<!-- bitdial:${restricted.id} -->`,
     html_url: "https://example.org/pr",
   });
