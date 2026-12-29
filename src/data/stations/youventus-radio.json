@@ -1,0 +1,27 @@
+{
+  "name": "Youventus Rádió",
+  "genres": ["Pop", "Chill"],
+  "languages": [],
+  "country": "HU",
+  "website": "https://youventusradio.hu",
+  "streams": [
+    {
+      "id": "youventus-radio-flac",
+      "url": "https://s2.audiostream.hu/juventus_FLAC",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
