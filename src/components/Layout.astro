@@ -1,12 +1,14 @@
 ---
 import { Headphones, Play, Square, Volume2, VolumeX, Moon, Sun, ArrowUpRight, X } from "@lucide/astro";
 import { suggestionURL } from "../lib/suggestions.ts";
+import theme from "../lib/theme.js?url&no-inline";
 import "../styles/main.css";
 
 interface Props {
   title: string;
   description: string;
-  entity: Record<string, unknown>;
+  // Pages without an entity, such as the 404 page, stay out of search results.
+  entity?: Record<string, unknown>;
 }
 const { title, description, entity } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
@@ -37,20 +39,33 @@ const graph = {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline src={theme}></script>
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="BitDial.nl" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
-    <script
-      type="application/ld+json"
-      is:inline
-      set:html={JSON.stringify(graph).replaceAll("<", "\\u003c")}
-    />
-    <link rel="icon" href="/mark.svg" />
+    {entity ? (
+      <>
+        <link rel="canonical" href={canonical} />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="BitDial.nl" />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={canonical} />
+        <meta property="og:image" content={new URL("/icon.png", Astro.site).href} />
+        <meta property="og:image:width" content="512" />
+        <meta property="og:image:height" content="512" />
+        <meta property="og:image:alt" content="BitDial.nl logo" />
+        <script
+          type="application/ld+json"
+          is:inline
+          set:html={JSON.stringify(graph).replaceAll("<", "\\u003c")}
+        />
+      </>
+    ) : (
+      <meta name="robots" content="noindex" />
+    )}
+    <link rel="icon" href="/icon.png" type="image/png" sizes="512x512" />
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.png" />
     <noscript>
       <link rel="stylesheet" href="/noscript.css" />
     </noscript>
@@ -117,17 +132,17 @@ const graph = {
       </button>
     </section>
     <div id="toast" role="status"></div>
-    <dialog>
+    <dialog aria-labelledby="help-title">
       <form method="dialog">
         <button aria-label="Close">
           <X size={21} />
         </button>
       </form>
       <Headphones size={28} />
-      <h2>How to listen</h2>
+      <h2 id="help-title">How to listen</h2>
       <p>
         Choose <b>Play</b> on a station’s artwork to connect directly to the broadcaster. You can keep
-        browsing while you listen. Choose <b>Stop</b> to disconnect.
+        searching and filtering while you listen. Choosing <b>Stop</b> or opening another page disconnects.
       </p>
       <p>HTTP streams and formats your browser cannot play need an external player.</p>
       <ol>

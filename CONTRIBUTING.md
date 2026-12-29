@@ -21,7 +21,7 @@ Copy [an example station](src/data/stations/munich-vinyl-radio.json) to a unique
 - List the main genre first. It picks the symbol on the station's artwork, such as a piano for classical or a guitar for rock. Channels with the same `network` share a color. The [genre rules](src/lib/cover.ts) use a neutral radio symbol for genres they do not recognize. Do not add station logos, which belong to the broadcasters.
 - Use integer Hz and bits per sample. For FLAC, use `{"mode":"variable"}` unless a sourced typical or measured bitrate is available. Measured values require kbps, source, measurement duration in seconds and date.
 - Record where the audio specifications came from in `source`. Use `supplied`, `broadcaster` or `measured`. Add `verified` in YYYY-MM-DD format only after checking the specifications.
-- To withdraw a variant, set `status` to `archived` and include `archive` with `date` and `reason`. The build omits archived entries. Remove the archive metadata to republish.
+- To withdraw a variant, set `status` to `archived` and include `archive` with `date` and `reason`. The build omits archived entries. To republish, set `status` back to `published` and remove `archive`.
 
 The initial catalog comes from the supplied Lossless-Radio playlist. Genre and country tags are editorial metadata. Some examples of station references are [BluesWave](https://blueswave.radio/fm223/radiochannel/blueswave-radio-flac/), [RadioTEDU](https://radiotedu.com/en/), [Radio Club 80](https://stations.radioclub80.cl/) and [Radio Calico](https://www.radio-calico.com/radio-calico/). The [26 December 2026 format checks](docs/stream-check-2026-12-26.md) document both the original observations and later changes. The expanded details show the format source, verification date and known access limits. Recheck the format and any HTTP redirects when changing a URL. Clear stale verification dates and redirect flags until confirmed.
 
@@ -34,6 +34,6 @@ npx playwright install chromium
 npm run validate
 ```
 
-Validation covers formatting, lint, type checks, unit tests, the static build and Chromium tests against local Wrangler. It works without a Cloudflare login or access to stream hosts. Run `npm run format` to apply formatting. The build generates the site and playlists in `dist/`.
+Validation covers formatting, lint, type checks, unit tests, the static build and Chromium tests against local Wrangler. It works without a Cloudflare login or access to stream hosts. Pull requests that change more than a proposed station also run the browser tests in Firefox and WebKit. To repeat that, install the engine with `npx playwright install firefox` and run `npx playwright test --project=firefox`. Firefox needs a sound output for the playback tests. Run `npm run format` to apply formatting. The build generates the site and playlists in `dist/`.
 
-For a quick manual check, open [the local directory](http://127.0.0.1:4321/), press **/** to search, and try the [Retro filter](http://127.0.0.1:4321/?preset=hi&q=retro) or [jazz stations](http://127.0.0.1:4321/?genre=Jazz). Check that copying a URL and downloading an M3U work for your station.
+For a quick manual check, open [the local directory](http://localhost:4321/), press **/** to search, and try the [Retro filter](http://localhost:4321/?preset=hi&q=retro) or [jazz stations](http://localhost:4321/?genre=Jazz). Check that copying a URL and downloading an M3U work for your station.

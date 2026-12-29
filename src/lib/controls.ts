@@ -8,11 +8,20 @@ function applyTheme(dark: boolean) {
   document.documentElement.classList.toggle("dark", dark);
   theme.setAttribute("aria-pressed", String(dark));
 }
-try {
-  applyTheme(localStorage.getItem("theme") === "dark");
-} catch {
-  /* Storage is optional. */
+function readTheme() {
+  try {
+    applyTheme(localStorage.getItem("theme") === "dark");
+  } catch {
+    /* Storage is optional. */
+  }
 }
+readTheme();
+// Back and Forward can restore a page as it was before the theme or the volume changed elsewhere.
+window.addEventListener("pageshow", (event) => {
+  if (!event.persisted) return;
+  readTheme();
+  readPlayer();
+});
 theme.onclick = () => {
   const dark = !document.documentElement.classList.contains("dark");
   applyTheme(dark);
@@ -60,9 +69,9 @@ let active: { audio: HTMLAudioElement; button: HTMLButtonElement; name: string }
 // The station shown in the player, including one that is blocked or has failed.
 let current: HTMLButtonElement | undefined;
 
-function showControls(mode: "playing" | "blocked" | "failed") {
+function showControls(mode: "playing" | "resumable" | "failed") {
   stopButton.hidden = mute.hidden = volume.hidden = mode !== "playing";
-  resume.hidden = mode !== "blocked";
+  resume.hidden = mode !== "resumable";
   dismiss.hidden = mode === "playing";
 }
 
@@ -80,28 +89,37 @@ function disconnect() {
   audio.remove();
 }
 
-function closePlayer() {
-  const button = current;
+function hidePlayer() {
   disconnect();
   current = undefined;
   player.hidden = true;
-  if (button?.offsetParent) button.focus({ preventScroll: true });
+}
+function closePlayer() {
+  const button = current;
+  hidePlayer();
+  // Filters can hide the station that is playing. Keep the focus in the directory either way.
+  const target = button?.offsetParent ? button : document.querySelector<HTMLElement>("#filters");
+  target?.focus({ preventScroll: true });
 }
 stopButton.onclick = dismiss.onclick = closePlayer;
 resume.onclick = () => {
   current?.click();
   stopButton.focus();
 };
-window.addEventListener("pagehide", () => {
-  // Firefox aborts the stream before this event, so the audio may already be gone.
+function savePlayer() {
+  // Firefox aborts the stream before pagehide, so the audio may already be gone.
   const id = current?.closest("article")?.dataset.id;
   const muted = mute.getAttribute("aria-pressed") === "true";
   try {
-    sessionStorage.setItem("player", JSON.stringify({ id, volume: volume.value, muted }));
+    sessionStorage.setItem("player", JSON.stringify({ id, volume: volume.value, muted, audible }));
   } catch {
     /* Resuming is optional. */
   }
-  closePlayer();
+}
+window.addEventListener("pagehide", () => {
+  savePlayer();
+  // Back can restore this page. Leave the focus on the link that the listener followed.
+  hidePlayer();
 });
 
 function setVolume(muted: boolean) {
@@ -112,11 +130,20 @@ function setVolume(muted: boolean) {
     active.audio.muted = muted;
   }
 }
+// Unmute returns to this level.
+let audible = "1";
 mute.onclick = () => {
-  if (volume.valueAsNumber === 0) volume.value = "1";
+  if (volume.valueAsNumber === 0) volume.value = audible;
   setVolume(!active?.audio.muted);
+  savePlayer();
 };
 volume.oninput = () => setVolume(volume.valueAsNumber === 0);
+volume.onchange = () => {
+  // Stepping down to zero with the arrow keys must not leave Unmute at one percent.
+  if (volume.valueAsNumber >= 0.1) audible = volume.value;
+  // A page that Back restores is shown before this page gets its pagehide event.
+  savePlayer();
+};
 
 for (const el of document.querySelectorAll("article")) {
   const button = el.querySelector<HTMLButtonElement>(".listen");
@@ -132,6 +159,8 @@ for (const el of document.querySelectorAll("article")) {
     player.hidden = false;
     showControls("playing");
     get("#playing-name").textContent = name;
+    // Lock screens and media keys otherwise show the page title.
+    if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: name });
     button.classList.add("playing");
     button.setAttribute("aria-label", `Stop ${name}`);
     button.title = "Stop playback";
@@ -140,47 +169,82 @@ for (const el of document.querySelectorAll("article")) {
     // A previous stream can reject play() after the listener switches stations.
     const fail = () => {
       if (active?.audio !== audio) return;
+      const started = audio.currentTime > 0;
+      const focused = player.contains(document.activeElement);
       disconnect();
-      state.textContent = "Can’t play here. Try Copy URL in your own player.";
-      showControls("failed");
+      state.textContent = started
+        ? "The stream stopped."
+        : "Can’t play here. Try Copy URL in your own player.";
+      showControls(started ? "resumable" : "failed");
+      if (focused) (started ? resume : dismiss).focus();
     };
+    let waitingAt = 0;
     function waitForAudio() {
       if (active?.audio !== audio) return;
+      waitingAt = audio.currentTime;
       window.clearTimeout(bufferingTimer);
-      bufferingTimer = window.setTimeout(fail, 20000);
       state.textContent = audio.currentTime ? "Buffering…" : "Connecting…";
+      bufferingTimer = window.setTimeout(() => {
+        if (audio.currentTime) return fail();
+        // Chromium 161 reads 5 MB of a live Ogg FLAC stream before it starts, up to a minute at CD quality.
+        state.textContent = "Still connecting. This can take a minute.";
+        bufferingTimer = window.setTimeout(fail, 70000);
+      }, 20000);
     }
     audio.onerror = audio.onended = fail;
-    audio.onplaying = () => {
-      if (active?.audio !== audio) return;
+    const live = () => {
+      if (active?.audio !== audio || audio.paused) return;
       window.clearTimeout(bufferingTimer);
-      state.textContent = `Live · ${el.dataset.depth} / ${el.dataset.rate}`;
+      // Firefox sends no waiting event when a live stream goes silent. Check that the position keeps moving.
+      const position = audio.currentTime;
+      bufferingTimer = window.setTimeout(() => {
+        if (audio.currentTime > position + 1) live();
+        else waitForAudio();
+      }, 3000);
+      const label = `Live · ${el.dataset.depth} / ${el.dataset.rate}`;
+      if (state.textContent !== label) state.textContent = label;
+    };
+    audio.onplaying = live;
+    audio.ontimeupdate = () => {
+      if (audio.currentTime > waitingAt + 0.25) live();
     };
     audio.onwaiting = waitForAudio;
+    // Media keys, headsets and lock screens pause the element without using the page.
+    audio.onpause = () => {
+      if (active?.audio !== audio || audio.ended) return;
+      window.clearTimeout(bufferingTimer);
+      state.textContent = "Paused";
+    };
     waitForAudio();
     audio.src = get("code", el).textContent;
     audio.play().catch((error) => {
+      // A pause from outside the page while the stream still connects also ends up here.
+      if (error.name === "AbortError") return;
       if (active?.audio !== audio || error.name !== "NotAllowedError") return fail();
       // Browsers can refuse sound after a refresh until the listener interacts with the page.
       disconnect();
       state.textContent = "Your browser blocked autoplay.";
-      showControls("blocked");
+      showControls("resumable");
     });
   };
   button.disabled = false;
 }
 
-try {
-  const saved = JSON.parse(sessionStorage.getItem("player") ?? "null");
-  if (saved) {
+function readPlayer(): string | undefined {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("player") ?? "null");
+    if (!saved) return;
     volume.value = saved.volume;
+    audible = saved.audible ?? audible;
     setVolume(saved.muted);
-    const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-    if (saved.id && navigation?.type === "reload")
-      document.querySelector<HTMLElement>(`[data-id="${CSS.escape(saved.id)}"] .listen`)?.click();
+    return saved.id;
+  } catch {
+    /* Start with a closed player. */
   }
-} catch {
-  /* Start with a closed player. */
 }
+const id = readPlayer();
+const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+if (id && navigation?.type === "reload")
+  document.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] .listen`)?.click();
 
 get("#help").onclick = () => get<HTMLDialogElement>("dialog").showModal();

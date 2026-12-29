@@ -4,7 +4,7 @@ import { type Stream, streamSchema } from "../src/lib/catalog.ts";
 import { differences, formatSchema } from "./audio-format.ts";
 import type { Result } from "./monitor.ts";
 
-export const changeSchema = z.strictObject({
+export const changeSchema = z.object({
   id: z.string(),
   url: z.string(),
   baseline: z.string(),
@@ -16,18 +16,33 @@ export const changeSchema = z.strictObject({
 });
 export type Change = z.infer<typeof changeSchema>;
 const hour = 3600000;
-export function trackChanges(previous: Change[], now: number, streams: Stream[], results: Result[]) {
+// GitHub delays and drops scheduled runs. Two checks a day with gaps of up to 29 hours are common.
+export const maxGap = 36 * hour;
+const minReadings = 14;
+export function trackChanges(
+  previous: Change[],
+  now: number,
+  streams: Stream[],
+  results: Result[],
+  until = now,
+) {
   const changes: Change[] = [];
   for (const stream of streams) {
     const { id, url, codec, bitDepth, sampleRate, channels, container } = stream;
     const result = results.find((r) => r.id === id && r.url === url);
-    if (result?.outcome !== "ok" || !result.format || !differences(stream, result.format).length) continue;
-    const format = result.format;
     const baseline = JSON.stringify([codec, bitDepth, sampleRate, channels, container]);
     const old = previous.find(
-      (c) => c.id === id && c.url === url && c.baseline === baseline && isDeepStrictEqual(c.format, format),
+      (c) =>
+        c.id === id && c.url === url && c.baseline === baseline && now >= c.last && until - c.last <= maxGap,
     );
-    if (old && now >= old.last && now - old.last <= 12 * hour) {
+    if (result?.outcome !== "ok" || !result.format) {
+      // A failed or unreadable check says nothing about the format. Keep recent readings.
+      if (old) changes.push(old);
+      continue;
+    }
+    const format = result.format;
+    if (!differences(stream, format).length) continue;
+    if (old && isDeepStrictEqual(old.format, format)) {
       changes.push({ ...old, last: now, count: old.count + 1 });
     } else {
       changes.push({ id, url, baseline, format, first: now, last: now, count: 1 });
@@ -37,7 +52,7 @@ export function trackChanges(previous: Change[], now: number, streams: Stream[],
 }
 
 export function proposedFormat(stream: Stream, change: Change): Stream | undefined {
-  if (change.count < 29 || change.last - change.first < 7 * 24 * hour) return;
+  if (change.count < minReadings || change.last - change.first < 7 * 24 * hour) return;
   if (
     stream.id !== change.id ||
     stream.url !== change.url ||

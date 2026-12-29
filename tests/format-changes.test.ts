@@ -15,17 +15,18 @@ const original: Stream = {
 };
 const format = { codec: "FLAC", container: "Ogg", sampleRate: 44100, bitDepth: 16, channels: 2 } as const;
 const result: Result = { id: original.id, url: original.url, outcome: "ok", format };
-const interval = 6 * 3600000;
+const hour = 3600000;
+const interval = 6 * hour;
 function streak() {
   let changes: Change[] = [];
   for (let i = 0; i < 29; i++) changes = trackChanges(changes, i * interval, [original], [result]);
   return changes[0];
 }
-test("a full week and 29 readings are both required, with no change to unrelated fields", () => {
+test("a full week and 14 readings are both required, with no change to unrelated fields", () => {
   const change = streak();
   assert.equal(change.count, 29);
   assert(!proposedFormat(original, { ...change, last: change.last - 1 }));
-  assert(!proposedFormat(original, { ...change, count: 28 }));
+  assert(!proposedFormat(original, { ...change, count: 13 }));
   assert.deepEqual(proposedFormat(original, change), {
     ...original,
     ...format,
@@ -34,20 +35,35 @@ test("a full week and 29 readings are both required, with no change to unrelated
   assert(!proposedFormat(original, { ...change, format: { ...format, bitDepth: 20 } }));
   assert(!proposedFormat(original, { ...change, format: { codec: "Opus", container: "Ogg" } }));
 });
-test("lost evidence clears the streak, changed evidence restarts it", () => {
+test("runs that GitHub delivers late or not at all still lead to a proposal", () => {
+  // Hours between the scheduled runs a public repository received with this cron, 20 to 28 November 2026.
+  const gaps = [13.1, 10.8, 12.1, 11.5, 12.9, 12, 16.3, 10, 12.5, 10.1, 13.2, 10.6, 13.2, 11, 12.8];
+  let now = 0;
+  let changes = trackChanges([], now, [original], [result]);
+  for (const gap of gaps) {
+    now += gap * hour;
+    changes = trackChanges(changes, now, [original], [result]);
+  }
+  assert.equal(changes[0].count, 16);
+  assert(proposedFormat(original, changes[0]));
+});
+test("missing readings keep recent evidence, changed evidence clears or restarts it", () => {
   const change = { ...streak(), proposal: 123 };
   function next(r: Result, stream = original, gap = interval) {
     return trackChanges([change], change.last + gap, [stream], [r]);
   }
-  assert.deepEqual(next({ ...result, format: undefined }), []);
-  assert.deepEqual(next({ ...result, outcome: "error" }), []);
+  for (const outcome of ["ok", "error", "deferred"] as const) {
+    const missing = { id: original.id, url: original.url, outcome };
+    assert.deepEqual(next(missing), [change]);
+    assert.deepEqual(next(missing, original, 36 * hour + 1), []);
+  }
   assert.deepEqual(next({ ...result, format: { ...format, bitDepth: 24, sampleRate: 192000 } }), []);
   const url = "https://example.org/new";
   for (const [first] of [
     next({ ...result, url }, { ...original, url }),
     next(result, { ...original, channels: 1 }),
     next({ ...result, format: { ...format, sampleRate: 48000 } }),
-    next(result, original, interval * 3),
+    next(result, original, 36 * hour + 1),
   ]) {
     assert.equal(first.count, 1);
     assert.equal(first.proposal, undefined);

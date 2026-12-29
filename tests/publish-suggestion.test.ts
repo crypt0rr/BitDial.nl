@@ -124,8 +124,18 @@ for (const replacement of [false, true]) {
     assert.match(pr.body, /Closes #7/);
     assert.ok(pr.body.includes("| Format | Ogg FLAC |\n| Bit depth | 24-bit |\n| Sample rate | 96 kHz |"));
     assert.doesNotMatch(pr.body, /Untrusted|@example/);
+    assert.match(pr.body, /additional details.*in #7/);
   });
 }
+
+test("a pull request mentions additional details only when there are any", async (t) => {
+  const { options } = await checked();
+  const { issue } = options.event;
+  issue.body = issue.body.replace(/Untrusted.*/, "_No response_");
+  const { writes } = github(t, issue.body);
+  await publishSuggestion(options);
+  assert.doesNotMatch(writes[2].payload.body, /additional details/);
+});
 
 test("bots, deleted accounts and invalid identities get no attribution", async (t) => {
   const { options } = await checked();
@@ -152,7 +162,7 @@ test("rechecks find an open PR beyond page one and preserve reviewer edits", asy
   const { data, writes } = github(t, options.event.issue.body);
   data.pulls = Array(100).fill({ number: 1, head: { ref: branch, repo: { full_name: "fork/bitdial" } } });
   data.pulls.push({ number: 789, head: { ref: branch, repo: { full_name: repo } } });
-  assert.match((await publishSuggestion(options)) ?? "", /PR #789 is already open/);
+  assert.match((await publishSuggestion(options)) ?? "", /PR #789 is already open.*close that PR.*reapply/);
   assert.deepEqual(writes, []);
 });
 

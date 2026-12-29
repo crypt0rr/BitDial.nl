@@ -4,6 +4,16 @@ import { presets } from "../src/lib/catalog.ts";
 import { cover } from "../src/lib/cover.ts";
 
 const entries = readCatalog();
+// Mirror the search box, which folds accents and covers more than the station name.
+const found = (word: string) =>
+  entries.filter(({ station: s }) =>
+    [s.name, s.network, ...s.genres]
+      .join(" ")
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .includes(word),
+  );
 test("each published row and every downloadable M3U agree with Git", async ({ page, request }) => {
   await page.goto("/");
   expect(await page.locator("article code").allTextContents()).toEqual(entries.map((e) => e.stream.url));
@@ -63,7 +73,12 @@ test("format evidence, verification dates and HTTP redirects match the catalog",
 });
 
 for (const width of [390, 1280]) {
-  test(`directory at ${width}px works offline from broadcasters`, async ({ page, context, baseURL }) => {
+  test(`directory at ${width}px works offline from broadcasters`, async ({
+    page,
+    context,
+    baseURL,
+    browserName,
+  }) => {
     const external: string[] = [];
     await page.route("**/*", (route) => {
       const url = route.request().url();
@@ -72,7 +87,8 @@ for (const width of [390, 1280]) {
       return route.abort();
     });
     await page.setViewportSize({ width, height: 850 });
-    await context.grantPermissions(["clipboard-write"]);
+    // Firefox and WebKit allow the write after a click and reject this permission name.
+    if (browserName === "chromium") await context.grantPermissions(["clipboard-write"]);
     await page.goto("/");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await expect(page.locator("audio,video")).toHaveCount(0);
@@ -80,9 +96,7 @@ for (const width of [390, 1280]) {
     await page.keyboard.press("/");
     await expect(search).toBeFocused();
     await search.fill("frequence");
-    await expect(page.locator("article:visible")).toHaveCount(
-      entries.filter((e) => e.station.name.startsWith("Fréquence")).length,
-    );
+    await expect(page.locator("article:visible")).toHaveCount(found("frequence").length);
     await search.fill("");
     await page.locator('[data-preset="hi"]').click();
     await expect(page.locator("article:visible")).toHaveCount(
@@ -92,7 +106,7 @@ for (const width of [390, 1280]) {
     await page.reload();
     await expect(search).toHaveValue("Retro");
     await expect(page.locator("article:visible")).toHaveCount(
-      entries.filter((e) => presets[2].matches(e.stream) && e.station.name.includes("Retro")).length,
+      found("retro").filter((e) => presets[2].matches(e.stream)).length,
     );
     await search.fill("no-results-here");
     await page.locator("#empty button").click();
@@ -100,9 +114,11 @@ for (const width of [390, 1280]) {
     await page.locator("#filters").click();
     await expect(page.locator("#options")).toBeVisible();
     const genre = entries.flatMap((e) => e.station.genres)[0];
-    const box = page.getByRole("checkbox", { name: genre, exact: true });
+    const option = (group: string, name: string) =>
+      page.getByRole("group", { name: group }).getByRole("checkbox", { name, exact: true });
+    const box = option("Genre", genre);
     await box.check();
-    await page.getByRole("checkbox", { name: "24-bit", exact: true }).check();
+    await option("Bit depth", "24-bit").check();
     await expect(page.locator("article:visible")).toHaveCount(
       entries.filter((e) => e.station.genres.includes(genre) && e.stream.bitDepth === 24).length,
     );
@@ -162,6 +178,7 @@ test("the public suggestion form distinguishes new stations from each replacemen
     const destination = new URL(href);
     expect(destination.origin + destination.pathname).toBe(form.split("?")[0]);
     expect(destination.searchParams.get("template")).toBe("stream.yml");
+    expect(destination.searchParams.get("title")).toContain(entries[i].station.name);
     expect(destination.searchParams.get("station")).toBe(entries[i].station.name);
     expect(destination.searchParams.get("replaces")).toBe(entries[i].stream.id);
     expect(destination.searchParams.has("stream")).toBe(false);
@@ -185,6 +202,8 @@ test("live player switches streams, survives filtering and disconnects on stop",
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/");
   const playable = entries.filter(({ stream }) => stream.url.startsWith("https:") && !stream.redirectsToHttp);
+  // The browser drops a default port and lowercases the host.
+  const requested = playable.map(({ stream }) => new URL(stream.url).href);
   const buttons = page.locator(".listen");
   expect(await page.locator("article:has(.listen) code").allTextContents()).toEqual(
     playable.map(({ stream }) => stream.url),
@@ -193,19 +212,20 @@ test("live player switches streams, survives filtering and disconnects on stop",
   const audio = page.locator("#player audio");
   await buttons.first().press("Enter");
   await expect(page.locator("#playing-state")).toContainText("Live");
-  expect(requests[0]).toBe(playable[0].stream.url);
+  expect(requests[0]).toBe(requested[0]);
   await page.locator("#mute").click();
   await expect(audio).toHaveJSProperty("muted", true);
   await page.locator("#volume").press("ArrowLeft");
-  await expect(audio).toHaveJSProperty("volume", 0.99);
+  await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.volume)).toBeCloseTo(0.99);
   await expect(audio).toHaveJSProperty("muted", false);
   const first = await audio.elementHandle();
   await buttons.nth(1).click();
   await expect(page.locator("#playing-name")).toHaveText(playable[1].station.name);
+  expect(await page.evaluate(() => navigator.mediaSession.metadata?.title)).toBe(playable[1].station.name);
   await expect(page.locator("#playing-state")).toContainText("Live");
   await expect(audio).toHaveCount(1);
   expect(await first?.getAttribute("src")).toBeNull();
-  expect(requests).toContain(playable[1].stream.url);
+  expect(requests).toContain(requested[1]);
   await page.getByRole("searchbox").fill("no station matches this");
   await expect(page.locator("#player")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -223,11 +243,16 @@ async function serveAudio(page: Page) {
   return requests;
 }
 
-test("a refresh resumes the station, volume and mute until playback is stopped", async ({ page }) => {
+test("a refresh resumes the station, volume and mute until playback is stopped", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName === "webkit", "WebKit has no setting to allow sound after a refresh.");
   const requests = await serveAudio(page);
   await page.goto("/");
   const row = page.locator("article:has(.listen)").nth(1);
-  const url = await row.locator("code").textContent();
+  // Requests use the normalized address, without a default port or capitals in the host.
+  const url = new URL((await row.locator("code").textContent()) ?? "").href;
   const audio = page.locator("#player audio");
   const state = page.locator("#playing-state");
   await row.locator(".listen").click();
@@ -245,8 +270,9 @@ test("a refresh resumes the station, volume and mute until playback is stopped",
   await expect(audio).toHaveJSProperty("muted", true);
 
   // Firefox aborts the stream and reports an error before it unloads the page.
+  await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.currentTime)).toBeGreaterThan(0);
   await audio.dispatchEvent("error");
-  await expect(state).toContainText("Copy URL");
+  await expect(state).toHaveText("The stream stopped.");
   await page.reload();
   await expect(state).toContainText("Live");
   expect(new Set(requests)).toEqual(new Set([url]));
@@ -255,6 +281,8 @@ test("a refresh resumes the station, volume and mute until playback is stopped",
   await row.locator(".station-link").click();
   await expect(page.locator(".station-page")).toBeVisible();
   await expect(page.locator("#player")).toBeHidden();
+  // The page forgets the station when its script runs, so let that happen before the refresh.
+  await expect(page.locator(".listen").first()).toBeEnabled();
   await page.reload();
   await expect(page.locator(".listen").first()).toBeEnabled();
   await expect(page.locator("#player")).toBeHidden();
@@ -321,9 +349,64 @@ test("playback errors leave copy and download available", async ({ page, baseURL
   await expect(row.locator("a[download]")).toBeVisible();
 });
 
+test("a slow start keeps connecting before the player gives up", async ({ page, baseURL }) => {
+  await page.clock.install();
+  // Leave the stream request unanswered, like a browser that is still buffering.
+  await page.route("**/*", (route) => {
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+  });
+  await page.goto("/");
+  await page.locator(".listen").first().click();
+  const state = page.locator("#playing-state");
+  await expect(state).toHaveText("Connecting…");
+  await page.clock.runFor(75_000);
+  await expect(state).toContainText("Still connecting");
+  await expect(page.locator("audio")).toHaveCount(1);
+  await page.clock.runFor(20_000);
+  await expect(state).toContainText("Copy URL");
+  await expect(page.locator("audio")).toHaveCount(0);
+});
+
+test("the player notices a silent stream and a pause from outside the page", async ({ page, baseURL }) => {
+  let answer = true;
+  await page.route("**/*", (route) => {
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+    if (answer) return route.fulfill({ path: "tests/fixtures/silence.flac", contentType: "audio/flac" });
+  });
+  await page.goto("/");
+  await page.locator(".listen").first().click();
+  const state = page.locator("#playing-state");
+  const audio = page.locator("#player audio");
+  await expect(state).toContainText("Live");
+  // The first sound can follow a moment later. Until then the player rightly says "Connecting…".
+  await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.currentTime)).toBeGreaterThan(0);
+  // Firefox leaves a silent stream "playing" and sends no waiting event. A zero rate behaves the same way here.
+  await audio.evaluate((el: HTMLAudioElement) => {
+    el.playbackRate = 0;
+  });
+  await expect(state).toHaveText("Buffering…");
+  await audio.evaluate((el: HTMLAudioElement) => {
+    el.playbackRate = 1;
+  });
+  await expect(state).toContainText("Live");
+  // Media keys and lock screens pause the element directly.
+  await audio.evaluate((el: HTMLAudioElement) => el.pause());
+  await expect(state).toHaveText("Paused");
+  await audio.evaluate((el: HTMLAudioElement) => el.play());
+  await expect(state).toContainText("Live");
+  // The pause can also arrive while the next stream still connects.
+  answer = false;
+  await page.locator(".listen").nth(1).click();
+  await expect(state).toHaveText("Connecting…");
+  await audio.evaluate((el: HTMLAudioElement) => el.pause());
+  await expect(state).toHaveText("Paused");
+  await page.waitForTimeout(300);
+  await expect(state).toHaveText("Paused");
+});
+
 test("search and sort wait for the URL state and handlers before accepting input", async ({ page }) => {
   const gate = Promise.withResolvers<void>();
-  await page.route("**/_astro/*.js", async (route) => {
+  await page.route("**/_astro/*_script_*.js", async (route) => {
     await gate.promise;
     await route.continue();
   });
@@ -348,4 +431,154 @@ test("search and sort wait for the URL state and handlers before accepting input
   await page.goForward();
   await expect(sort).toHaveValue("za");
   await expect(search).toHaveValue("Retro");
+});
+
+test("a stream that drops after playing offers to reconnect", async ({ page, baseURL }) => {
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === baseURL
+      ? route.continue()
+      : route.fulfill({ path: "tests/fixtures/silence.flac", contentType: "audio/flac" }),
+  );
+  await page.goto("/");
+  const listen = page.locator(".listen").first();
+  await listen.click();
+  const state = page.locator("#playing-state");
+  await expect(state).toContainText("Live");
+  // Run through the 20-second fixture until the response ends.
+  await page.locator("#player audio").evaluate((el: HTMLAudioElement) => {
+    el.playbackRate = 16;
+  });
+  await expect(state).toHaveText("The stream stopped.");
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(state).toContainText("Live");
+  await expect(listen).toHaveAccessibleName(/^Stop /);
+});
+
+test("closing the player keeps keyboard focus in the directory", async ({ page, baseURL }) => {
+  let online = true;
+  await page.route("**/*", (route) => {
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+    return online
+      ? route.fulfill({ path: "tests/fixtures/silence.flac", contentType: "audio/flac" })
+      : route.abort();
+  });
+  await page.goto("/");
+  const listen = page.locator(".listen").first();
+  const state = page.locator("#playing-state");
+  const dismiss = page.locator("#dismiss");
+  await listen.press("Enter");
+  await expect(state).toContainText("Live");
+  // The stream ends while a player control has the focus.
+  await page.locator("#mute").focus();
+  await page.locator("#player audio").evaluate((el: HTMLAudioElement) => {
+    el.playbackRate = 16;
+  });
+  await expect(page.getByRole("button", { name: "Resume" })).toBeFocused();
+  await dismiss.press("Enter");
+  await expect(listen).toBeFocused();
+  // The row of the playing station is filtered out before Stop.
+  await listen.press("Enter");
+  await expect(state).toContainText("Live");
+  await page.getByRole("searchbox").fill("no station matches this");
+  await page.locator("#stop").press("Enter");
+  await expect(page.locator("#player")).toBeHidden();
+  await expect(page.locator("#filters")).toBeFocused();
+  // Leaving the page keeps the focus on the link, for when Back restores the page.
+  await page.getByRole("searchbox").fill("");
+  await listen.press("Enter");
+  await expect(state).toContainText("Live");
+  const link = page.locator(".station-link").first();
+  await link.focus();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+  await expect(page.locator("#player")).toBeHidden();
+  await expect(link).toBeFocused();
+  // The stream never starts.
+  online = false;
+  await listen.press("Enter");
+  await expect(state).toContainText("Copy URL");
+  await dismiss.press("Enter");
+  await expect(listen).toBeFocused();
+});
+
+test("Unmute returns to the last audible volume, also on the next page", async ({ page, baseURL }) => {
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === baseURL
+      ? route.continue()
+      : route.fulfill({ path: "tests/fixtures/silence.ogg", contentType: "audio/ogg" }),
+  );
+  const { station } = entries.filter(({ stream: s }) => s.url.startsWith("https:") && !s.redirectsToHttp)[0];
+  const play = page.getByRole("button", { name: `Play ${station.name}`, exact: true }).first();
+  const audio = page.locator("audio");
+  const level = () => audio.evaluate((el: HTMLAudioElement) => el.volume);
+  await page.goto("/");
+  await play.click();
+  await expect(page.locator("#playing-state")).toContainText("Live");
+  await page.locator("#volume").fill("0.3");
+  await expect.poll(level).toBeCloseTo(0.3);
+  await page.locator("#volume").fill("0");
+  await expect(audio).toHaveJSProperty("muted", true);
+  await page.locator("#mute").click();
+  await expect(audio).toHaveJSProperty("muted", false);
+  await expect.poll(level).toBeCloseTo(0.3);
+  await page.locator("#volume").fill("0");
+  await page.getByRole("link", { name: station.name, exact: true }).first().click();
+  await expect(page).toHaveURL(/\/stations\//);
+  await play.click();
+  await expect(audio).toHaveJSProperty("muted", true);
+  await page.locator("#mute").click();
+  await expect.poll(level).toBeCloseTo(0.3);
+});
+
+test("a page restored by Back follows the theme and volume chosen on the next page", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("theme", "dark");
+    sessionStorage.setItem("player", JSON.stringify({ volume: "0.3", muted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.locator("#theme")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#volume")).toHaveValue("0.3");
+  await expect(page.locator("#mute")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the Playlists button stays readable while hovered", async ({ page }) => {
+  await page.goto("/");
+  const button = page.locator(".download summary");
+  await button.hover();
+  await expect(button).toHaveCSS("background-color", "rgb(51, 65, 221)");
+  await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
+});
+
+test("element IDs stay unique and each country shares one flag file", async ({ page, request }) => {
+  await page.goto("/");
+  const ids = await page.locator("[id]").evaluateAll((els) => els.map((el) => el.id));
+  expect(ids).toEqual([...new Set(ids)]);
+  const flags = await page.locator("img.flag").evaluateAll((els) => els.map((el) => el.getAttribute("src")));
+  const listed = entries.flatMap(({ station: { country: c } }) => (c ? `/flags/${c.toLowerCase()}.svg` : []));
+  expect(flags).toEqual(listed);
+  for (const path of new Set(listed))
+    expect((await request.get(path)).headers()["content-type"], path).toContain("image/svg+xml");
+});
+
+test("the first paint has the saved theme and closed rows", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#theme").click();
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/_astro/*_script_*.js", async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.locator("footer")).toBeVisible();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await expect(page.locator(".details:visible")).toHaveCount(0);
+  } finally {
+    gate.resolve();
+  }
+  // The script enables the search box in the same task that makes the rows open.
+  await expect(page.getByRole("searchbox")).toBeEnabled();
+  await page.locator(".expand").first().click();
+  await expect(page.locator(".details").first()).toBeVisible();
 });

@@ -1,6 +1,7 @@
 {
   "name": "bitdial",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "packageManager": "npm@12.2.3",
   "scripts": {
@@ -11,7 +12,7 @@
     "lint": "biome check . && prettier --check \"src/**/*.astro\"",
     "format": "biome check --write . && prettier --write \"src/**/*.astro\"",
     "test": "node --test tests/*.test.ts",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --project=chromium",
     "validate": "npm run lint && npm run check && npm test && npm run build && npm run test:e2e"
   },
   "dependencies": {

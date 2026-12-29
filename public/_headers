@@ -6,7 +6,10 @@
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
 
+# These file names change with their content. Keep the lifetime short because rules also apply to
+# 404 responses, which browsers can store while a release spreads across Cloudflare's network.
 /_astro/*
+  Cache-Control: public, max-age=600
   Cross-Origin-Resource-Policy: same-origin
 
 /playlists/*

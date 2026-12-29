@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { published, type Station, stationSchema } from "../src/lib/catalog.ts";
 export const folder = "src/data/stations";
-export function readStations(root = ".") {
+export function readStations(root = ".", validate = true) {
   const dir = join(root, folder);
   return new Map(
     readdirSync(dir)
@@ -12,12 +12,12 @@ export function readStations(root = ".") {
         const path = join(dir, name);
         // Keep the original key order when preparing a change to an existing file.
         const record: Station = JSON.parse(readFileSync(path, "utf8"));
-        stationSchema.parse(record);
+        if (validate) stationSchema.parse(record);
         return [record, path] as const;
       }),
   );
 }
-export function readCatalog(root = ".") {
-  const files = readStations(root);
+export function readCatalog(root = ".", validate = true) {
+  const files = readStations(root, validate);
   return published([...files.keys()]).map((e) => ({ ...e, path: files.get(e.station) as string }));
 }
