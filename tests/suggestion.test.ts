@@ -262,6 +262,9 @@ test("unavailable, unverifiable and unsupported streams get feedback without a p
     assert.equal(result.station, undefined);
     assert.ok(result.message);
   }
+  const expired = { outcome: "error", reason: "CERT_HAS_EXPIRED" } as const;
+  const { message } = await suggest(form(), files, async () => expired);
+  assert(message.includes("returned **error (`CERT_HAS_EXPIRED`)**"));
 });
 
 test("duplicate URLs identify the stream and take precedence over naming conflicts", async () => {
