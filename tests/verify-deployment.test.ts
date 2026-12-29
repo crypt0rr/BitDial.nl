@@ -72,7 +72,7 @@ test("mismatch diagnostics identify the edge and byte offset without printing pa
   assert.doesNotMatch(message, /abx/);
 });
 
-test("only the exact Search for Agents block before the homepage canonical link is optional", async (t) => {
+test("only one exact Search for Agents block in the head of the homepage is optional", async (t) => {
   t.mock.method(console, "warn", () => {});
   t.mock.method(console, "log", () => {});
   const head = "<html><head><title>Hi–Res</title>";
@@ -94,12 +94,16 @@ test("only the exact Search for Agents block before the homepage canonical link 
     );
   await check(original);
   await check(injected);
+  // Cloudflare picks the place. It moved when the head got a script.
+  await check(original.replace("<title>", `${tags}<title>`));
   for (const changed of [
     injected.replace("GET", "POST"),
     injected.replace("bitdial.nl/.well-known", "example.org/.well-known"),
     injected.replace(/<meta name="agent:method"[^>]+>/, ""),
     head + tags + tags + tail,
     original + tags,
+    original.replace("<body>", `<body>${tags}`),
+    injected.replace("<title>", `${tags}<title>`),
     injected.replace("69 stations", "47 stations"),
     injected.replace("Hi–Res", "Changed"),
     `${head}<meta name="agent:other" content="extra">${tags}${tail}`,
