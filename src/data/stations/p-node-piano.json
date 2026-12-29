@@ -8,7 +8,7 @@
   "streams": [
     {
       "id": "p-node-piano-flac",
-      "url": "http://stream.p-node.org/piano",
+      "url": "https://stream.p-node.org/piano",
       "codec": "FLAC",
       "container": "Ogg",
       "bitDepth": 16,
@@ -20,7 +20,7 @@
       "source": {
         "kind": "measured",
         "reference": "FLAC STREAMINFO",
-        "verified": "2026-12-28"
+        "verified": "2026-12-29"
       },
       "status": "published",
       "note": "Also known as ∏ANO."
