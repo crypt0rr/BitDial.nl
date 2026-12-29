@@ -41,13 +41,24 @@ test("each published row and every downloadable M3U agree with Git", async ({ pa
 
 test("format evidence, verification dates and HTTP redirects match the catalog", async ({ page }) => {
   await page.goto("/");
-  for (const { stream: s } of entries) {
-    const row = page.locator(`article[data-id="${s.id}"]`);
-    const details = row.locator(".details");
-    await expect(details).toContainText(s.source.verified ?? "Unverified");
-    await expect(details).toContainText(s.source.reference);
-    if (s.container) await expect(details).toContainText(s.container);
-    await expect(row.getByText("Redirects to HTTP")).toHaveCount(s.redirectsToHttp ? 1 : 0);
+  const rendered = await page.locator("#rows article").evaluateAll((articles) =>
+    articles.map((article) => ({
+      id: article.getAttribute("data-id"),
+      details: article.querySelector(".details")?.textContent ?? "",
+      redirectsToHttp: Array.from(article.querySelectorAll(".warnings span")).some((warning) =>
+        warning.textContent?.startsWith("Redirects to HTTP"),
+      ),
+    })),
+  );
+  expect(rendered.map(({ id }) => id)).toEqual(entries.map(({ stream }) => stream.id));
+
+  for (const [index, { stream }] of entries.entries()) {
+    const row = rendered[index];
+    if (!row) throw new Error(`Missing rendered row for ${stream.id}`);
+    expect(row.details).toContain(stream.source.verified ?? "Unverified");
+    expect(row.details).toContain(stream.source.reference);
+    if (stream.container) expect(row.details).toContain(stream.container);
+    expect(row.redirectsToHttp).toBe(Boolean(stream.redirectsToHttp));
   }
 });
 
