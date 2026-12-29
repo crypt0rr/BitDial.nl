@@ -1,0 +1,27 @@
+{
+  "name": "Punkrockers-Radio",
+  "genres": ["Punk", "Ska", "Hardcore"],
+  "languages": ["German"],
+  "country": "DE",
+  "website": "https://punkrockers-radio.de",
+  "streams": [
+    {
+      "id": "punkrockers-radio-flac",
+      "url": "https://stream.punkrockers-radio.de:8443/prr.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 44100,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}

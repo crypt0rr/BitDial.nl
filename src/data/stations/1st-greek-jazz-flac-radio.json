@@ -1,0 +1,28 @@
+{
+  "name": "1st Greek Jazz FLAC Radio",
+  "network": "New Age Radio",
+  "genres": ["Jazz", "Fusion", "Swing"],
+  "languages": [],
+  "country": "GR",
+  "website": "https://newageradio.gr",
+  "streams": [
+    {
+      "id": "1st-greek-jazz-flac-radio-flac",
+      "url": "https://stream.newageradio.gr/listen/jazz/radio.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
