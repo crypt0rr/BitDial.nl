@@ -1,0 +1,27 @@
+{
+  "name": "TEKnival Radio",
+  "genres": ["Techno", "Drum & Bass"],
+  "languages": [],
+  "country": "GB",
+  "website": "https://teknivalradio.com",
+  "streams": [
+    {
+      "id": "teknival-radio-flac",
+      "url": "https://listen.teknivalradio.com/listen/teknivalradio/radio.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
