@@ -2,6 +2,8 @@
 
 Find your frequency. Maximize your bitrate.
 
+[![Demo of BitDial.nl: search, filter and play lossless radio](docs/demo.gif)](https://bitdial.nl/)
+
 Discover lossless internet radio by genre, country or audio quality. Play supported streams in your browser or use a URL or M3U playlist in your own player.
 
 ## Suggest a stream
