@@ -1,0 +1,27 @@
+{
+  "name": "Haarlem Shuffle",
+  "genres": ["Pop", "Rock"],
+  "languages": [],
+  "country": "NL",
+  "website": "https://www.haarlem105shuffle.nl",
+  "streams": [
+    {
+      "id": "haarlem-shuffle-flac",
+      "url": "https://stream.tbmp.nl:8000/haarlemshuffle.flac",
+      "codec": "FLAC",
+      "container": "Ogg",
+      "bitDepth": 16,
+      "sampleRate": 48000,
+      "channels": 2,
+      "bitrate": {
+        "mode": "variable"
+      },
+      "source": {
+        "kind": "measured",
+        "reference": "FLAC STREAMINFO",
+        "verified": "2026-12-28"
+      },
+      "status": "published"
+    }
+  ]
+}
