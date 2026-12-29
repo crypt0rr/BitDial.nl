@@ -336,6 +336,10 @@ test("a pause breaks no streak, and lasting audio faults do not hold back other 
     lasting?.failures.map((f) => f.id),
     ["s5"],
   );
+  assert.deepEqual(
+    lasting?.recent?.map((r) => r.id),
+    ["s5"],
+  );
   assert.equal(lasting?.pausedSince, 0);
 });
 

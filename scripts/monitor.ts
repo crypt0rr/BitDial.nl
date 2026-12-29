@@ -103,12 +103,13 @@ export function advance(history: History, run: string, now: number, streams: Str
   if (incomplete || ((widespread || inaudible) && !lasting) || history.lastRun === run) return null;
   // The time in a pause does not break a streak.
   const until = history.pausedSince ?? now;
+  // So many audio faults point to the decoder, even after days. Never count those.
+  const uncounted = ({ outcome }: Result) => outcome === "deferred" || (inaudible && audioFailure(outcome));
   const failures: History["failures"] = [];
   for (const r of results) {
     if (r.outcome === "ok") continue;
     const old = history.failures.find((f) => f.id === r.id && f.url === r.url);
-    // So many audio faults point to the decoder, even after days. Never count those.
-    if (r.outcome === "deferred" || (inaudible && audioFailure(r.outcome))) {
+    if (uncounted(r)) {
       if (old) failures.push(old);
       continue;
     }
@@ -129,9 +130,10 @@ export function advance(history: History, run: string, now: number, streams: Str
       proposal: streak?.proposal,
     });
   }
-  const recent = results.flatMap(({ id, url, outcome }) => {
-    const old = history.recent?.find((r) => r.id === id && r.url === url)?.checks ?? "";
-    const checks = `${old}${outcome === "deferred" ? "" : outcome === "ok" ? "." : "x"}`.slice(-28);
+  const recent = results.flatMap((r) => {
+    const { id, url } = r;
+    const old = history.recent?.find((o) => o.id === id && o.url === url)?.checks ?? "";
+    const checks = `${old}${uncounted(r) ? "" : r.outcome === "ok" ? "." : "x"}`.slice(-28);
     return checks.includes("x") ? [{ id, url, checks }] : [];
   });
   const pausedSince = widespread || inaudible ? history.pausedSince : undefined;
