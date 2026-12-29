@@ -18,12 +18,14 @@ function sequence(outcomes: Result["outcome"][], step = sixHours) {
   }
   return history;
 }
-test("a full day and five consecutive missing results are both required", () => {
+test("96 hours and five consecutive missing results are both required", () => {
   const outcomes = ["404", "410", "404", "404", "410"] as const;
-  assert(eligible(sequence([...outcomes]).failures[0]));
-  assert(!eligible(sequence([...outcomes], 100).failures[0]));
-  assert(!eligible(sequence(["410", "404"], 86400000).failures[0]));
-  assert(!eligible(sequence([...outcomes, "denied", "404"]).failures[0]));
+  const day = 86400000;
+  assert(eligible(sequence([...outcomes], day).failures[0]));
+  assert(!eligible(sequence([...outcomes], day - 1).failures[0]));
+  assert(!eligible(sequence([...outcomes]).failures[0]));
+  assert(!eligible(sequence(["410", "404"], 4 * day).failures[0]));
+  assert(!eligible(sequence([...outcomes, "denied", "404"], day).failures[0]));
   assert.deepEqual(sequence([...outcomes, "ok"]).failures, []);
 });
 test("no escalation on incomplete, widespread or duplicate results, reset on URL change", () => {
