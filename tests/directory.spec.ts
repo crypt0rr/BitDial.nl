@@ -239,7 +239,8 @@ test("a refresh resumes the station, volume and mute until playback is stopped",
   const requests = await serveAudio(page);
   await page.goto("/");
   const row = page.locator("article:has(.listen)").nth(1);
-  const url = await row.locator("code").textContent();
+  // Requests use the normalized address, without a default port or capitals in the host.
+  const url = new URL((await row.locator("code").textContent()) ?? "").href;
   const audio = page.locator("#player audio");
   const state = page.locator("#playing-state");
   await row.locator(".listen").click();
