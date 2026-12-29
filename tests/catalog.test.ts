@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readCatalog } from "../scripts/catalog.ts";
-import { playlist, presets, publicURL, published, stationSchema } from "../src/lib/catalog.ts";
+import { playlist, playlistTitle, presets, publicURL, published, stationSchema } from "../src/lib/catalog.ts";
 import { countryFlag } from "../src/lib/flag.ts";
 import { fold } from "../src/lib/text.ts";
 
@@ -124,6 +124,26 @@ test("import distribution and exact preset boundaries", () => {
     ]),
     /#EXTINF:-1,GGRN: Global Radio \(Germany; Austria\) \[/,
   );
+});
+
+test("playlist titles name the country and genres in a form that players keep whole", () => {
+  const title = (change: object) =>
+    playlistTitle({
+      station: { ...station, name: "Radio", ...change },
+      stream: { ...stream, codec: "FLAC", bitDepth: 24, sampleRate: 44100 },
+    });
+  assert.equal(
+    title({ country: "GR", genres: ["Folk", "Drum & Bass"] }),
+    "Radio [Greece | Folk/Drum & Bass | FLAC 24-bit / 44.1 kHz]",
+  );
+  assert.equal(title({ country: null, genres: ["Folk"] }), "Radio [Folk | FLAC 24-bit / 44.1 kHz]");
+  assert.equal(title({ country: null, genres: [] }), "Radio [FLAC 24-bit / 44.1 kHz]");
+  // Intl calls this country "Congo - Kinshasa".
+  assert.equal(
+    title({ country: "CD", genres: ["Soul, Funk"] }),
+    "Radio [Congo: Kinshasa | Soul; Funk | FLAC 24-bit / 44.1 kHz]",
+  );
+  for (const entry of readCatalog()) assert.doesNotMatch(playlistTitle(entry), /,| - /);
 });
 
 test("publication links reject credential parameters without disclosing their values", () => {

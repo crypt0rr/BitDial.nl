@@ -154,10 +154,20 @@ export const presets = [
   },
 ];
 
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+export const countryName = (code: string | null) => (code && regionNames.of(code)) || "";
+
+// Players show only this title and skip separate tags for a genre or country.
 // VLC and Strawberry read "A - B" as artist and title. VLC also splits at the first comma.
 export function playlistTitle({ station, stream: s }: Entry) {
   const name = station.name + (s.restriction ? ` (${s.restriction})` : "");
-  return `${name.replaceAll(" - ", ": ").replaceAll(",", ";")} [${s.codec} ${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz]`;
+  const details = [
+    countryName(station.country),
+    station.genres.join("/"),
+    `${s.codec} ${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz`,
+  ];
+  // Some players read these files in an older encoding, so keep the separators in ASCII.
+  return `${name} [${details.filter(Boolean).join(" | ")}]`.replaceAll(" - ", ": ").replaceAll(",", ";");
 }
 
 export function playlist(entries: Entry[]) {
