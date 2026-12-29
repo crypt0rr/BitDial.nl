@@ -34,6 +34,6 @@ npx playwright install chromium
 npm run validate
 ```
 
-Validation covers formatting, lint, type checks, unit tests, the static build and Chromium tests against local Wrangler. It works without a Cloudflare login or access to stream hosts. Pull requests that change more than a proposed station also run the browser tests in Firefox and WebKit. To repeat that, install the engine with `npx playwright install firefox` and run `npx playwright test --project=firefox`. Run `npm run format` to apply formatting. The build generates the site and playlists in `dist/`.
+Validation covers formatting, lint, type checks, unit tests, the static build and Chromium tests against local Wrangler. It works without a Cloudflare login or access to stream hosts. Pull requests that change more than a proposed station also run the browser tests in Firefox and WebKit. To repeat that, install the engine with `npx playwright install firefox` and run `npx playwright test --project=firefox`. Firefox needs a sound output for the playback tests. Run `npm run format` to apply formatting. The build generates the site and playlists in `dist/`.
 
 For a quick manual check, open [the local directory](http://localhost:4321/), press **/** to search, and try the [Retro filter](http://localhost:4321/?preset=hi&q=retro) or [jazz stations](http://localhost:4321/?genre=Jazz). Check that copying a URL and downloading an M3U work for your station.

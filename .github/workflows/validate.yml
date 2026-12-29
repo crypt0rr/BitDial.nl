@@ -53,6 +53,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      # Firefox stops a stream when the computer has no sound output, and runners have none. PulseAudio adds a silent one.
+      - if: matrix.browser == 'firefox'
+        run: sudo apt-get install -y --no-install-recommends pulseaudio && pulseaudio --start --exit-idle-time=-1
       - run: npm run build
       - run: npx playwright test --project=${{ matrix.browser }}
   deploy:
