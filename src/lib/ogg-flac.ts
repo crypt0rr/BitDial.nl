@@ -92,6 +92,15 @@ export class OggFlac {
   #sequence = 0;
   #frames: Frame[] = [];
   #segments: Bytes[] = [];
+  #pages = new Set<string>();
+  #reconnected = false;
+
+  /** Call this before the first data of a new connection. */
+  reconnect() {
+    this.#rest = new Uint8Array();
+    this.#partial = [];
+    this.#reconnected = true;
+  }
 
   /** Throws when the stream does not start as Ogg FLAC. */
   push(chunk: Uint8Array) {
@@ -116,7 +125,8 @@ export class OggFlac {
         this.#serial = serial;
         this.#start(data.slice(body + 17, body + 51));
       } else if (this.#serial === undefined) throw new Error("Not an Ogg FLAC stream");
-      else if (serial === this.#serial) this.#page(data, body, lengths, Boolean(data[at + 5] & 1));
+      else if (serial === this.#serial && this.#isNew(data.subarray(at + 6, at + 26).join()))
+        this.#page(data, body, lengths, Boolean(data[at + 5] & 1));
       at = end;
     }
     this.#rest = data.slice(at);
@@ -129,6 +139,15 @@ export class OggFlac {
     this.#segments = [];
     this.ready = 0;
     return segments;
+  }
+
+  /** Stations begin a new connection with audio from the last seconds, often the same pages again. */
+  #isNew(page: string) {
+    if (this.#reconnected && this.#pages.has(page)) return false;
+    this.#pages.add(page);
+    const [oldest] = this.#pages;
+    if (this.#pages.size > 2000) this.#pages.delete(oldest);
+    return true;
   }
 
   #start(info: Uint8Array) {
