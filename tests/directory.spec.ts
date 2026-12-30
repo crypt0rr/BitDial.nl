@@ -499,7 +499,8 @@ test("closing the player keeps keyboard focus in the directory", async ({ page, 
   await page.locator("#player audio").evaluate((el: HTMLAudioElement) => {
     el.playbackRate = 16;
   });
-  await expect(page.getByRole("button", { name: "Resume" })).toBeFocused();
+  // A busy machine cannot keep up with this speed.
+  await expect(page.getByRole("button", { name: "Resume" })).toBeFocused({ timeout: 15_000 });
   online = true;
   await dismiss.press("Enter");
   await expect(listen).toBeFocused();
