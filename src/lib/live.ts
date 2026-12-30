@@ -5,6 +5,7 @@ const type = 'audio/mp4; codecs="fLaC"';
 const { ManagedMediaSource: Managed } = window as { ManagedMediaSource?: typeof MediaSource };
 const Source = Managed ?? window.MediaSource;
 const seconds = 2;
+const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 /** Safari keeps its own player for Ogg FLAC, except in versions that have none. */
 export const canRead = (audio: HTMLAudioElement) =>
@@ -12,7 +13,8 @@ export const canRead = (audio: HTMLAudioElement) =>
 
 /**
  * Reads the stream in the page and plays it as soon as there is some audio. Chromium itself first collects
- * 5 MB. Rejects when the page may not read the stream or the browser cannot play it this way.
+ * 5 MB. Connects again when the connection ends, until the signal aborts. Rejects when the page may not read
+ * the stream or the browser cannot play it this way.
  */
 export async function readStream(audio: HTMLAudioElement, url: string, signal: AbortSignal) {
   const source = new Source();
@@ -21,10 +23,8 @@ export async function readStream(audio: HTMLAudioElement, url: string, signal: A
   if (Managed) audio.disableRemotePlayback = true;
   const address = URL.createObjectURL(source);
   audio.src = address;
-  const response = await fetch(url, { signal, credentials: "omit", cache: "no-store" });
   await opened;
   URL.revokeObjectURL(address);
-  if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
 
   const buffer = source.addSourceBuffer(type);
   const change = async (start: () => void) => {
@@ -48,25 +48,39 @@ export async function readStream(audio: HTMLAudioElement, url: string, signal: A
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "QuotaExceededError")) throw error;
         // The buffer fills up during a pause. Stop reading until there is room again.
-        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        await sleep(1000);
       }
     }
   }
 
-  const reader = response.body.getReader();
   const flac = new OggFlac();
-  for (;;) {
-    // After a lost connection, the audio that is already here still plays.
-    const { done, value } = await reader.read().catch((error) => {
-      if (signal.aborted || !buffer.buffered.length) throw error;
-      return { done: true, value: undefined };
-    });
-    if (value) flac.push(value);
-    // Collect a little at the start and after a hiccup, so that playback does not stutter.
-    if (!done && ahead() < 0.2 && flac.ready < seconds) continue;
-    for (const segment of flac.take()) await append(segment);
-    if (done) break;
+  async function readConnection() {
+    const response = await fetch(url, { signal, credentials: "omit", cache: "no-store" });
+    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+    const reader = response.body.getReader();
+    for (;;) {
+      // A lost connection does not always close. At the start, the browser takes over from a silent station.
+      const timer = buffer.buffered.length ? window.setTimeout(() => reader.cancel(), 5000) : 0;
+      const { done, value } = await reader.read().finally(() => window.clearTimeout(timer));
+      if (done) return;
+      flac.push(value);
+      // Collect a little at the start and after a hiccup, so that playback does not stutter.
+      if (ahead() < 0.2 && flac.ready < seconds) continue;
+      for (const segment of flac.take()) await append(segment);
+    }
   }
-  if (!buffer.buffered.length) throw new Error("No audio");
-  source.endOfStream();
+  for (;;) {
+    const start = Date.now();
+    const error = await readConnection().catch((reason) => reason);
+    signal.throwIfAborted();
+    if (!buffer.buffered.length) throw error ?? new Error("No audio");
+    flac.reconnect();
+    // Do not flood a station that is down or that keeps closing the connection.
+    if (Date.now() - start < 10_000) await sleep(2000);
+    // During a pause, or with plenty left to play, a new connection can wait.
+    while (audio.paused || ahead() > 30) {
+      signal.throwIfAborted();
+      await sleep(500);
+    }
+  }
 }

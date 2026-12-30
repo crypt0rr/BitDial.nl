@@ -448,22 +448,32 @@ test("search and sort wait for the URL state and handlers before accepting input
   await expect(search).toHaveValue("Retro");
 });
 
-test("a stream that drops after playing offers to reconnect", async ({ page, baseURL }) => {
-  await page.route("**/*", (route) =>
-    new URL(route.request().url()).origin === baseURL
-      ? route.continue()
-      : route.fulfill({ path: "tests/fixtures/silence.flac", contentType: "audio/flac" }),
-  );
+test("a stream that drops connects again and can be resumed when that fails", async ({ page, baseURL }) => {
+  let online = true;
+  await page.route("**/*", (route) => {
+    if (new URL(route.request().url()).origin === baseURL) return route.continue();
+    return online
+      ? route.fulfill({ path: "tests/fixtures/silence.flac", contentType: "audio/flac" })
+      : route.abort();
+  });
   await page.goto("/");
   const listen = page.locator(".listen").first();
   await listen.click();
   const state = page.locator("#playing-state");
   await expect(state).toContainText("Live");
-  // Run through the 20-second fixture until the response ends.
-  await page.locator("#player audio").evaluate((el: HTMLAudioElement) => {
-    el.playbackRate = 16;
-  });
-  await expect(state).toHaveText("The stream stopped.");
+  // Run through the 20-second fixture until the response ends. A new connection plays at the normal speed.
+  const audio = page.locator("#player audio");
+  const finish = () =>
+    audio.evaluate((el: HTMLAudioElement) => {
+      el.playbackRate = 16;
+    });
+  await finish();
+  await expect(audio).toHaveJSProperty("playbackRate", 1, { timeout: 20_000 });
+  await expect(state).toContainText("Live");
+  online = false;
+  await finish();
+  await expect(state).toHaveText("The stream stopped.", { timeout: 20_000 });
+  online = true;
   await page.getByRole("button", { name: "Resume" }).click();
   await expect(state).toContainText("Live");
   await expect(listen).toHaveAccessibleName(/^Stop /);
@@ -483,12 +493,14 @@ test("closing the player keeps keyboard focus in the directory", async ({ page, 
   const dismiss = page.locator("#dismiss");
   await listen.press("Enter");
   await expect(state).toContainText("Live");
-  // The stream ends while a player control has the focus.
+  // The stream ends for good while a player control has the focus.
+  online = false;
   await page.locator("#mute").focus();
   await page.locator("#player audio").evaluate((el: HTMLAudioElement) => {
     el.playbackRate = 16;
   });
   await expect(page.getByRole("button", { name: "Resume" })).toBeFocused();
+  online = true;
   await dismiss.press("Enter");
   await expect(listen).toBeFocused();
   // The row of the playing station is filtered out before Stop.

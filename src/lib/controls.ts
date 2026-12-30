@@ -184,15 +184,19 @@ for (const el of document.querySelectorAll("article")) {
       if (!active) return;
       active.reading?.abort();
       active.reading = undefined;
-      const { paused } = audio;
+      const wanted = !audio.paused || audio.ended;
       audio.src = url;
-      if (!paused) play();
+      if (!wanted) return;
+      waitForAudio();
+      play();
     }
+    let started = false;
     // A previous stream can reject play() after the listener switches stations.
     const fail = () => {
       if (active?.audio !== audio) return;
-      if (active.reading && !audio.currentTime) return connect();
-      const started = audio.currentTime > 0;
+      started ||= audio.currentTime > 0;
+      // The page cannot read this stream, or a connection of the browser itself ended after a while.
+      if (active.reading ? !started : audio.currentTime > 10) return connect();
       const focused = player.contains(document.activeElement);
       disconnect();
       state.textContent = started

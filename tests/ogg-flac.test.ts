@@ -23,6 +23,16 @@ function convert(data: Uint8Array, size: number) {
   }
   return segments;
 }
+function pagesOf(data: Uint8Array) {
+  const pages: Uint8Array[] = [];
+  for (let at = 0; at < data.length; ) {
+    const count = data[at + 26];
+    const size = data.subarray(at + 27, at + 27 + count).reduce((sum, length) => sum + length, 27 + count);
+    pages.push(data.subarray(at, at + size));
+    at += size;
+  }
+  return pages;
+}
 const type = (segment: Uint8Array) => Buffer.from(segment).toString("latin1", 4, 8);
 /** The start of each fragment in samples, and the samples in it. */
 function times(segments: Uint8Array[]) {
@@ -78,19 +88,34 @@ test("a new track continues where the last one ended, also at another sample rat
 
 test("a listener who joins in the middle of a packet gets the next whole one", () => {
   const source = encode(96_000, "s32", 2, "-frame_size", "16384");
-  const pages: Buffer[] = [];
-  for (let at = 0; at < source.length; ) {
-    const count = source[at + 26];
-    const size = source.subarray(at + 27, at + 27 + count).reduce((sum, length) => sum + length, 27 + count);
-    pages.push(source.subarray(at, at + size));
-    at += size;
-  }
+  const pages = pagesOf(source);
   const joined = pages.findIndex((page, i) => i > 4 && page[5] & 1);
   assert.ok(joined > 0, "FFmpeg splits these frames over pages");
   const segments = convert(Buffer.concat([...pages.slice(0, 2), ...pages.slice(joined)]), 4096);
   const audio = decode(Buffer.concat(segments));
   assert.ok(audio.length > 0);
   assert.ok(decode(source).includes(audio.subarray(0, 40_000)));
+});
+
+test("a new connection continues without a gap or repeated audio", () => {
+  // The first two pages of a track are its headers. A station sends them again to every listener.
+  const one = pagesOf(encode(44_100, "s16", 3, "-page_duration", "200000"));
+  const two = pagesOf(encode(44_100, "s16", 3, "-page_duration", "200000"));
+  const expected = decode(Buffer.concat([...one, ...two]));
+  for (const [name, last, repeated] of [
+    ["during a track", [...one.slice(0, 8)], [...one.slice(0, 2), ...one.slice(5)]],
+    ["just after a new track started", [...one, ...two.slice(0, 5)], [...one.slice(0, 2), ...one.slice(-4)]],
+  ] as const) {
+    const flac = new OggFlac();
+    for (const page of last) flac.push(page);
+    const next = last.length < one.length ? one[last.length] : two[last.length - one.length];
+    flac.push(next.subarray(0, next.length / 2));
+    const segments = flac.take();
+    flac.reconnect();
+    for (const page of [...repeated, ...two]) flac.push(page);
+    segments.push(...flac.take());
+    assert.ok(decode(Buffer.concat(segments)).equals(expected), name);
+  }
 });
 
 test("other formats are refused at the first page, so the browser can try them itself", () => {
