@@ -96,9 +96,10 @@ test("the name of the station and placeholders are not shown as a title", async 
   await withoutOgg(page);
   await page.goto("/");
   const name = await page.locator("article:has(.listen)").first().getAttribute("data-name");
-  const titles = [`TITLE=${name?.toUpperCase()}`, "TITLE=Now Playing info goes here"];
-  await serve(page, (request) => ({ body: tagged(track, titles[request - 1]) }));
-  for (const [i] of titles.entries()) {
+  let title = "";
+  await serve(page, () => ({ body: tagged(track, `TITLE=${title}`) }));
+  for (const [i, text] of [name?.toUpperCase() ?? "", "Now Playing info goes here"].entries()) {
+    title = text;
     await page.locator(".listen").nth(i).click();
     await expect(state(page)).toContainText("Live");
     await expect.poll(() => position(page)).toBeGreaterThan(0.5);
