@@ -31,6 +31,9 @@ const details = [
       ? "Variable (VBR)"
       : `${b.kbps} kbps · ${b.mode} · ${b.source}${b.mode === "measured" ? ` (${b.seconds}s on ${b.date})` : ""}`,
   ],
+  ...(s.bitsUsed
+    ? [["Bits in use", `${s.bitsUsed.bits} of ${s.bitDepth}, measured on ${s.bitsUsed.date}`]]
+    : []),
   ["Channels", s.channels],
   ["Language", station.languages.join(", ")],
   ["Format source", s.source.reference + " (" + s.source.kind + ")"],
@@ -97,6 +100,7 @@ const details = [
       <span class="codec">{s.codec}</span>
       <span>
         {s.bitDepth}-bit <span class="slash">/</span> {s.sampleRate / 1000} kHz
+        {s.bitsUsed && <small>uses {s.bitsUsed.bits} bits</small>}
       </span>
     </div>
     <div class="url-block">

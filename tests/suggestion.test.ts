@@ -115,6 +115,30 @@ test("new station from form fields uses the FLAC header and flags HTTP redirects
   assert.doesNotMatch(JSON.stringify(proposal), /Editorial details/);
 });
 
+test("a suggestion of more than 16 bits records the bits in use", async () => {
+  const check = (bits: number | undefined, bitDepth: 16 | 24) => async () => ({
+    outcome: "ok" as const,
+    audio: { ...audio, ...(bits && { bits }) },
+    verified: "2026-12-28",
+    format: { ...format, bitDepth },
+  });
+  const deep = await suggest(form(), files, check(16, 24));
+  assert.deepEqual(deep.station?.streams[0].bitsUsed, { bits: 16, date: "2026-12-28" });
+  assert.ok(deep.message.includes("| Bit depth | 24-bit |\n| Bits in use | 16 of 24 |"));
+  const cd = await suggest(form(), files, check(16, 16));
+  assert.equal(cd.station?.streams[0].bitsUsed, undefined);
+  const native = await suggest(form(), files, check(undefined, 24));
+  assert.doesNotMatch(native.message, /Bits in use/);
+  // A new address says nothing about the old measurement.
+  const old = { ...station, streams: [{ ...stream, ...format, bitsUsed: { bits: 24, date: "2026-01-01" } }] };
+  const replaced = await suggest(
+    form(station.name, url, stream.id),
+    new Map([[old, path]]),
+    check(undefined, 24),
+  );
+  assert.equal(replaced.station?.streams[0].bitsUsed, undefined);
+});
+
 test("the issue template populates the exact station file reconstructed for the PR", async () => {
   const body = form("SECTOR Next", url, "_No response_", {
     Country: "ru",

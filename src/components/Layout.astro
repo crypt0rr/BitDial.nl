@@ -124,9 +124,13 @@ const graph = {
       <span>Stream quality is based on the listed format source. Availability may vary by region.</span>
     </footer>
     <section id="player" aria-label="Radio player" hidden>
-      <div class="now" role="status" aria-atomic="true">
-        <strong id="playing-name"></strong>
-        <span id="playing-state"></span>
+      <div class="now">
+        <div role="status" aria-atomic="true">
+          <strong id="playing-name"></strong>
+          <span id="playing-state"></span>
+        </div>
+        {/* Not a status either. These numbers change every few seconds. */}
+        <span id="playing-quality"></span>
       </div>
       <button id="keep" class="save" aria-pressed="false" title="Save to My stations">
         <Star size={18} />
@@ -196,7 +200,15 @@ const graph = {
         or takes it to another device. The list stays in this browser, which can clear it when you stay away
         for a while, so keep the link as a backup.
       </p>
-      <p>FLAC bitrate varies with the audio, so the directory shows bit depth and sample rate.</p>
+      <p>
+        FLAC bitrate varies with the audio, so the directory shows bit depth and sample rate. The player adds
+        the bitrate of the last ten seconds.
+      </p>
+      <p>
+        Some 24-bit stations do not fill all 24 bits. <b>Uses 16 bits</b> means that the other bits are empty
+        most of the time, so the stream holds no more detail than 16-bit audio. Filled bits do not prove that
+        the recording was made in 24-bit.
+      </p>
     </dialog>
     <script src="../lib/controls.ts"></script>
   </body>

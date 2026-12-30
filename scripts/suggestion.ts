@@ -247,6 +247,7 @@ export async function suggest(
     url,
     ...format,
     redirectsToHttp,
+    bitsUsed: format.bitDepth > 16 && audio.bits ? { bits: audio.bits, date: verified } : undefined,
     bitrate: { mode: "variable" },
     source: {
       kind: "measured",
@@ -286,6 +287,7 @@ export async function suggest(
         "| --- | --- |",
         `| Format | ${format.container === "Ogg" ? "Ogg FLAC" : "Native FLAC"} |`,
         `| Bit depth | ${format.bitDepth}-bit |`,
+        ...(audio.bits ? [`| Bits in use | ${audio.bits} of ${format.bitDepth} |`] : []),
         `| Sample rate | ${format.sampleRate / 1000} kHz |`,
         `| Channels | ${channels} |`,
         "| Audio decoding | 20 seconds decoded |",

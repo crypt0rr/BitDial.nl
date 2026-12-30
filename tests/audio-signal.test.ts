@@ -7,7 +7,7 @@ import { decode } from "../scripts/audio-signal.ts";
 import { checkSuggestion, probe, signalReport } from "../scripts/monitor.ts";
 
 const target = { id: "fixture", url: "https://example.org/station" };
-function encode(source: string, container = "flac", seconds = 21) {
+function encode(source: string, container = "flac", seconds = 21, ...options: string[]) {
   return execFileSync(
     "ffmpeg",
     [
@@ -21,6 +21,7 @@ function encode(source: string, container = "flac", seconds = 21) {
       String(seconds),
       "-c:a",
       "flac",
+      ...options,
       "-f",
       container,
       "pipe:1",
@@ -45,6 +46,31 @@ test("native and Ogg FLAC decode a bounded sample without cancelling opposite st
     assert.equal(result.audio.rms, -23);
     assert.match(signalReport([result]), /Detected.*-23.0.*-20.0/);
   }
+});
+test("the bits in use come from the same sample and never fail a check", async () => {
+  const deep = ["-sample_fmt", "s32"];
+  const measured = async (...args: Parameters<typeof encode>) => (await measure(encode(...args))).audio?.bits;
+  const noise = "aevalsrc=random(0)*0.2|random(1)*0.1:s=48000";
+  assert.equal(await measured(noise, "ogg", 21, ...deep), 24);
+  // CD-quality audio in a 24-bit stream.
+  assert.equal(
+    await measured(`${noise},aformat=s16,aformat=s32`, "ogg", 21, ...deep, "-ch_mode", "indep"),
+    16,
+  );
+  assert.equal(await measured(noise, "flac", 21, ...deep), undefined);
+  assert.match(signalReport([await measure(encode(noise, "ogg", 21, ...deep))]), /\| 0\.000 \| 24 \|$/);
+  const silent = await measure(encode("anullsrc=r=48000:cl=stereo", "ogg"));
+  assert.equal(silent.outcome, "silent");
+  assert.equal(silent.audio?.bits, undefined);
+  assert.match(signalReport([silent]), /\| 20\.000 \| — \|$/);
+  // A second track with a damaged header.
+  const good = encode(noise, "ogg", 21, ...deep);
+  const header = good.subarray(0, good.indexOf("OggS", 1));
+  const damaged = Buffer.from(header);
+  damaged.fill(0, 28 + 9 + 4 + 4 + 10, 28 + 9 + 4 + 4 + 14);
+  const result = await measure(Buffer.concat([good, damaged]));
+  assert.equal(result.outcome, "ok");
+  assert.equal(result.audio?.bits, 24);
 });
 test("silence is continuous, includes trailing silence and respects the threshold", async () => {
   const silent = await measure(encode("anullsrc=r=48000:cl=stereo"));

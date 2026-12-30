@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { OggFlac } from "../src/lib/ogg-flac.ts";
+import { bitsUsed, OggFlac } from "../src/lib/ogg-flac.ts";
 
 const run = (args: string[], input?: Uint8Array) =>
   execFileSync("ffmpeg", ["-v", "error", ...args, "pipe:1"], { input, maxBuffer: 50_000_000 });
@@ -174,4 +174,102 @@ test("audio is only announced once whole frames are there", () => {
   flac.take();
   assert.equal(flac.ready, 0);
   assert.deepEqual(flac.take(), []);
+});
+
+/** Noise that fills this many of 24 bits. The second channel resembles the first by the given share. */
+function padded(bits: number, seconds = 1, channels = "indep", alike = 0) {
+  const samples = new Int32Array(48_000 * 2 * seconds);
+  const noise = () => Math.random() - 0.5;
+  for (let i = 0; i < samples.length; i += 2) {
+    const [left, right] = [noise(), noise()];
+    for (const [c, value] of [left, left * alike + right * (1 - alike)].entries())
+      samples[i + c] = Math.round(value * 2 ** bits) * 2 ** (32 - bits);
+  }
+  return run(
+    [
+      ...["-f", "s32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0"],
+      ...["-c:a", "flac", "-sample_fmt", "s32", "-ch_mode", channels, "-f", "ogg"],
+    ],
+    new Uint8Array(samples.buffer),
+  );
+}
+function framesOf(...sources: Uint8Array[]) {
+  const flac = new OggFlac();
+  for (const source of sources) flac.push(source);
+  flac.take();
+  return flac.frames;
+}
+
+test("the bits in use follow from the frame headers", () => {
+  for (const bits of [24, 23, 19, 17, 16, 15, 10, 8]) {
+    const source = padded(bits);
+    // The lowest bit that is set in the decoded audio.
+    const samples = new Int32Array(new Uint8Array(decode(source)).buffer);
+    const all = samples.reduce((sum, sample) => sum | sample, 0);
+    assert.equal(32 - Math.log2((all & -all) >>> 0), bits);
+    const frames = framesOf(source);
+    assert.equal(bitsUsed(frames), bits);
+    assert.ok(frames.every((frame) => frame.depth === 24 && frame.rate === 48_000));
+  }
+  const cd = framesOf(encode(44_100, "s16", 1));
+  assert.equal(bitsUsed(cd), 16);
+  assert.ok(cd.every((frame) => frame.depth === 16 && frame.rate === 44_100));
+  // These frames have their size and sample rate behind the frame number.
+  for (const rate of [11_025, 12_345, 96_000])
+    assert.equal(bitsUsed(framesOf(encode(rate, "s32", 1, "-frame_size", "1000"))), 24);
+});
+
+test("the value that holds most of the time counts, and silence does not", () => {
+  const silence = run([
+    ...["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "9"],
+    ...["-c:a", "flac", "-sample_fmt", "s32", "-f", "ogg"],
+  ]);
+  assert.equal(bitsUsed(framesOf(silence)), 0);
+  assert.equal(bitsUsed([]), 0);
+  assert.equal(bitsUsed(framesOf(padded(24), silence)), 24);
+  assert.equal(bitsUsed(framesOf(padded(16, 3), padded(24), silence)), 16);
+  assert.equal(bitsUsed(framesOf(padded(16), padded(24, 3), silence)), 24);
+});
+
+test("the average of two channels only counts when a stream has nothing else", () => {
+  const only = framesOf(padded(16, 1, "mid_side", 0.9));
+  assert.ok(only.every(({ mid }) => mid));
+  // One bit too many, so that no station looks worse than it is.
+  assert.equal(bitsUsed(only), 17);
+  assert.equal(bitsUsed([...only, ...framesOf(padded(16))]), 16);
+  assert.equal(bitsUsed(framesOf(padded(24, 1, "mid_side", 0.9))), 24);
+});
+
+test("each frame has its place and size, also after a track with another sample rate", () => {
+  const frames = framesOf(encode(44_100, "s16", 1), encode(96_000, "s32", 1));
+  let end = 0;
+  for (const { start, seconds } of frames) {
+    assert.ok(Math.abs(start - end) < 1e-4);
+    end = start + seconds;
+  }
+  assert.ok(Math.abs(end - 2) < 1e-4);
+  const second = frames.findIndex(({ rate }) => rate === 96_000);
+  assert.ok(Math.abs(frames[second].start - 1) < 1e-4);
+  // Noise at this level hardly gets smaller.
+  const kbps = (list: typeof frames) =>
+    (list.reduce((sum, { bytes }) => sum + bytes, 0) * 8) /
+    list.reduce((sum, { seconds }) => sum + seconds, 0) /
+    1000;
+  const file = (encode(44_100, "s16", 1).length * 8) / 1000;
+  assert.ok(Math.abs(kbps(frames.slice(0, second)) / file - 1) < 0.1);
+});
+
+test("a cut frame does not keep the page busy", () => {
+  const flac = new OggFlac();
+  const source = encode(48_000, "s16", 1);
+  const header = source.subarray(0, source.indexOf("OggS", 1));
+  // A frame header that announces empty bits and then ends.
+  const frame = [0xff, 0xf8, 0xca, 0x18, 0, 0, 0x03];
+  const page = Buffer.from([...Buffer.from("OggS"), ...Array(22).fill(0), 1, frame.length, ...frame]);
+  source.copy(page, 14, 14, 18);
+  page[18] = 9;
+  flac.push(Buffer.concat([header, page]));
+  flac.take();
+  assert.equal(flac.frames.length, 1);
+  assert.equal(bitsUsed(flac.frames), 0);
 });

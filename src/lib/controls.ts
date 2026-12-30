@@ -1,4 +1,4 @@
-import { canRead, readStream } from "./live.ts";
+import { canRead, type Quality, readStream } from "./live.ts";
 import { get, notify } from "./page.ts";
 import { articles, load, onPage } from "./pages.ts";
 import { showSaved } from "./saved.ts";
@@ -66,12 +66,15 @@ const dismiss = get("#dismiss");
 const mute = get("#mute");
 const volume = get<HTMLInputElement>("#volume");
 const state = get("#playing-state");
+const measured = get("#playing-quality");
 const track = get("#playing-track");
 type Station = {
   audio: HTMLAudioElement;
   id: string;
   name: string;
   title: string;
+  /** What the station really sends, when the page can read it. */
+  quality?: Quality;
   reading?: AbortController;
   /** Puts this station in the player. */
   show: () => void;
@@ -89,6 +92,12 @@ function showControls(mode: "playing" | "resumable" | "failed") {
   stopButton.hidden = mute.hidden = volume.hidden = mode !== "playing";
   resume.hidden = mode !== "resumable";
   dismiss.hidden = mode === "playing";
+}
+
+function showState(text: string, quality = "") {
+  // Screen readers announce every change of the state.
+  if (state.textContent !== text) state.textContent = text;
+  if (measured.textContent !== quality) measured.textContent = quality;
 }
 
 /** Shows what the station plays, or only the station when that is unknown. */
@@ -239,7 +248,7 @@ function tune(el: HTMLElement, pick?: Pick, audios = [new Audio()]) {
       if (error.name !== "NotAllowedError") return fail();
       // Browsers can refuse sound after a refresh until the listener interacts with the page.
       disconnect();
-      state.textContent = "Your browser blocked autoplay.";
+      showState("Your browser blocked autoplay.");
       showControls("resumable");
     });
   }
@@ -247,6 +256,7 @@ function tune(el: HTMLElement, pick?: Pick, audios = [new Audio()]) {
   function connect() {
     station.reading?.abort();
     station.reading = undefined;
+    station.quality = undefined;
     const wanted = !audio.paused || audio.ended;
     audio.src = url;
     if (!wanted) return;
@@ -271,7 +281,7 @@ function tune(el: HTMLElement, pick?: Pick, audios = [new Audio()]) {
     if (!started && goBack()) return notify(`${name} can’t play here. Try Copy URL in your own player.`);
     const focused = player.contains(document.activeElement);
     disconnect();
-    state.textContent = started ? "The stream stopped." : "Can’t play here. Try Copy URL in your own player.";
+    showState(started ? "The stream stopped." : "Can’t play here. Try Copy URL in your own player.");
     showControls(started ? "resumable" : "failed");
     if (focused) (started ? resume : dismiss).focus();
   }
@@ -282,11 +292,7 @@ function tune(el: HTMLElement, pick?: Pick, audios = [new Audio()]) {
     waitingAt = audio.currentTime;
     window.clearTimeout(bufferingTimer);
     const starting = !audio.currentTime;
-    state.textContent = !starting
-      ? "Buffering…"
-      : slow
-        ? "Still connecting. This can take a minute."
-        : "Connecting…";
+    showState(!starting ? "Buffering…" : slow ? "Still connecting. This can take a minute." : "Connecting…");
     // Chromium 161 reads 5 MB of a live Ogg FLAC stream when it connects itself, up to a minute at CD quality.
     // Somebody who turns the dial does not wait that long.
     const limit = starting && pick ? 10000 : starting && slow ? 70000 : 20000;
@@ -313,8 +319,11 @@ function tune(el: HTMLElement, pick?: Pick, audios = [new Audio()]) {
       if (audio.currentTime > position + 1) live();
       else waitForAudio();
     }, 3000);
-    const label = `Live · ${el.dataset.depth} / ${el.dataset.rate}`;
-    if (state.textContent !== label) state.textContent = label;
+    const { quality: q } = station;
+    if (!q) return showState(`Live · ${el.dataset.depth} / ${el.dataset.rate}`);
+    // The fixed spaces keep each number on the line of its unit.
+    const used = q.bits && q.bits < q.depth ? ` · uses\u00a0${q.bits}\u00a0bits` : "";
+    showState(`Live · ${q.depth}-bit / ${q.rate / 1000} kHz`, `${used} · ${q.kbps}\u00a0kbps`);
   }
   audio.onerror = audio.onended = fail;
   audio.onplaying = live;
@@ -326,17 +335,21 @@ function tune(el: HTMLElement, pick?: Pick, audios = [new Audio()]) {
   audio.onpause = () => {
     if (active !== station || audio.ended) return;
     window.clearTimeout(bufferingTimer);
-    state.textContent = "Paused";
+    showState("Paused");
   };
   function start() {
     if (active !== station) return;
     if (canRead(audio)) {
       const reading = new AbortController();
       station.reading = reading;
-      readStream(audio, url, reading.signal, (title) => {
+      const onTrack = (title: string) => {
         station.title = title;
         if (active === station) showTrack(name, title);
-      }).catch(() => {
+      };
+      const onQuality = (quality: Quality) => {
+        station.quality = quality;
+      };
+      readStream(audio, url, reading.signal, onTrack, onQuality).catch(() => {
         if (!reading.signal.aborted) fail();
       });
     } else audio.src = url;

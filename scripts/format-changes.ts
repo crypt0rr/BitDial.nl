@@ -9,6 +9,8 @@ export const changeSchema = z.object({
   url: z.string(),
   baseline: z.string(),
   format: formatSchema,
+  // The bits in use, when these are what changed and not the format.
+  bits: z.int().positive().optional(),
   first: z.int(),
   last: z.int(),
   count: z.int().positive(),
@@ -19,6 +21,11 @@ const hour = 3600000;
 // GitHub delays and drops scheduled runs. Two checks a day with gaps of up to 29 hours are common.
 export const maxGap = 36 * hour;
 const minReadings = 14;
+/** The bits in use when they differ from the catalog, or when the catalog has none for a 24-bit stream. */
+function otherBits({ bitDepth, bitsUsed }: Stream, bits: number) {
+  // Some encoders make a stream look one bit fuller, and processed audio can wander by a bit.
+  return bitDepth > 16 && !(bitsUsed && Math.abs(bitsUsed.bits - bits) <= 1);
+}
 export function trackChanges(
   previous: Change[],
   now: number,
@@ -41,11 +48,16 @@ export function trackChanges(
       continue;
     }
     const format = result.format;
-    if (!differences(stream, format).length) continue;
-    if (old && isDeepStrictEqual(old.format, format)) {
+    const matches = !differences(stream, format).length;
+    // A new format comes first. The bits follow once the catalog lists it.
+    const bits = matches ? result.audio?.bits : undefined;
+    // A sample without bits, such as silence, says nothing about them.
+    if (matches && !bits && old?.bits) changes.push(old);
+    if (matches && !(bits && otherBits(stream, bits))) continue;
+    if (old && old.bits === bits && isDeepStrictEqual(old.format, format)) {
       changes.push({ ...old, last: now, count: old.count + 1 });
     } else {
-      changes.push({ id, url, baseline, format, first: now, last: now, count: 1 });
+      changes.push({ id, url, baseline, format, ...(bits && { bits }), first: now, last: now, count: 1 });
     }
   }
   return changes;
@@ -60,15 +72,15 @@ export function proposedFormat(stream: Stream, change: Change): Stream | undefin
     change.format.codec !== "FLAC"
   )
     return;
+  const date = new Date(change.last).toISOString().slice(0, 10);
+  if (change.bits) return { ...stream, bitsUsed: { bits: change.bits, date } };
   // Only propose formats the catalog supports. Other codecs need editorial review.
   const parsed = streamSchema.safeParse({
     ...stream,
     ...change.format,
-    source: {
-      kind: "measured",
-      reference: "FLAC STREAMINFO",
-      verified: new Date(change.last).toISOString().slice(0, 10),
-    },
+    // This was measured in the old format.
+    ...(stream.bitsUsed && { bitsUsed: undefined }),
+    source: { kind: "measured", reference: "FLAC STREAMINFO", verified: date },
   });
   return parsed.data;
 }

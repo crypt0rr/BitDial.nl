@@ -11,6 +11,7 @@
       "url": "https://stream.radioclub80.cl:8022/retro80.flac",
       "codec": "FLAC",
       "bitDepth": 24,
+      "bitsUsed": { "bits": 24, "date": "2026-12-30" },
       "sampleRate": 192000,
       "channels": 2,
       "bitrate": {

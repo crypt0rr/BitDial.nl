@@ -576,8 +576,14 @@ h2 {
   font-weight: 700;
   padding: 3px 7px;
 }
-.slash {
+.slash,
+.quality small {
   color: var(--muted);
+}
+.quality small {
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
 }
 .url-block {
   justify-content: space-between;
@@ -1063,7 +1069,7 @@ dialog p {
   bottom: max(12px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: min(640px, calc(100% - 24px));
+  width: min(700px, calc(100% - 24px));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1098,15 +1104,19 @@ dialog p {
 }
 .now strong {
   display: block;
+  margin-bottom: 3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The numbers follow the state on the same line. */
+.now div {
+  display: inline;
+}
 .now span {
-  display: block;
   color: var(--muted);
   font-size: 12px;
-  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
 }
 #playing-track {
   display: -webkit-box;
