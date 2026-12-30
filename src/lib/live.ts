@@ -14,9 +14,14 @@ export const canRead = (audio: HTMLAudioElement) =>
 /**
  * Reads the stream in the page and plays it as soon as there is some audio. Chromium itself first collects
  * 5 MB. Connects again when the connection ends, until the signal aborts. Rejects when the page may not read
- * the stream or the browser cannot play it this way.
+ * the stream or the browser cannot play it this way. Calls `onTrack` when the listener hears a new track.
  */
-export async function readStream(audio: HTMLAudioElement, url: string, signal: AbortSignal) {
+export async function readStream(
+  audio: HTMLAudioElement,
+  url: string,
+  signal: AbortSignal,
+  onTrack: (name: string) => void,
+) {
   const source = new Source();
   const opened = new Promise((resolve) => source.addEventListener("sourceopen", resolve, { once: true }));
   // A managed source does not open while the audio can move to another device.
@@ -54,6 +59,13 @@ export async function readStream(audio: HTMLAudioElement, url: string, signal: A
   }
 
   const flac = new OggFlac();
+  const showTrack = () => {
+    const { tracks } = flac;
+    const heard = tracks.filter(({ start }) => start <= audio.currentTime).length;
+    const track = tracks.splice(0, heard).at(-1);
+    if (track) onTrack(track.name);
+  };
+  audio.addEventListener("timeupdate", showTrack, { signal });
   async function readConnection() {
     const response = await fetch(url, { signal, credentials: "omit", cache: "no-store" });
     if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);

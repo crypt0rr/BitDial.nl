@@ -80,9 +80,31 @@ function samplesIn(frame: Uint8Array) {
   return (code === 6 ? frame[at] : frame[at] * 256 + frame[at + 1]) + 1;
 }
 
+const text = new TextDecoder();
+/** The artist and title in a VORBIS_COMMENT block (RFC 9639 §8.6). Many stations send neither. */
+function nameIn(block: Bytes) {
+  const found = { artist: [] as string[], title: [] as string[] };
+  try {
+    const view = new DataView(block.buffer);
+    // The first field is the name of the encoder.
+    let at = 8 + view.getUint32(4, true);
+    for (let left = view.getUint32(at, true); left > 0; left--) {
+      const start = at + 8;
+      at = start + view.getUint32(at + 4, true) - 4;
+      const [, key, value] = /^(artist|title)=(.*)/is.exec(text.decode(block.subarray(start, at + 4))) ?? [];
+      if (value?.trim()) found[key.toLowerCase() as "artist" | "title"].push(value.trim());
+    }
+  } catch {
+    /* A damaged block must not stop the audio. */
+  }
+  return [found.artist.join(", "), found.title.join(", ")].filter(Boolean).join(" - ");
+}
+
 export class OggFlac {
   /** Seconds of audio that `take` returns. */
   ready = 0;
+  /** The name of each track, with the second of audio where it starts. */
+  tracks: { start: number; name: string }[] = [];
   #rest: Bytes = new Uint8Array();
   #serial: number | undefined;
   #partial: Uint8Array[] = [];
@@ -175,12 +197,13 @@ export class OggFlac {
       const packet = join(...this.#partial, data.subarray(start, end));
       this.#partial = [];
       start = end;
-      // Other packets hold metadata.
+      // Other packets hold metadata, which comes before the audio of a track.
       if (!skip && packet[0] === 0xff && (packet[1] & 0xfe) === 0xf8) {
         const samples = samplesIn(packet);
         this.#frames.push({ data: packet, samples });
         this.ready += samples / this.#rate;
-      }
+      } else if (!skip && (packet[0] & 0x7f) === 4)
+        this.tracks.push({ start: this.#time / this.#rate, name: nameIn(packet) });
       skip = false;
     }
     if (start < end && !skip) this.#partial.push(data.slice(start, end));

@@ -115,7 +115,43 @@ test("a new connection continues without a gap or repeated audio", () => {
     for (const page of [...repeated, ...two]) flac.push(page);
     segments.push(...flac.take());
     assert.ok(decode(Buffer.concat(segments)).equals(expected), name);
+    assert.deepEqual(
+      flac.tracks.map(({ start }) => start),
+      [0, 3],
+      name,
+    );
   }
+});
+
+const named = (...tags: string[]) => encode(44_100, "s16", 1, ...tags.flatMap((tag) => ["-metadata", tag]));
+
+test("each track has the name that the station sends and the second where it starts", () => {
+  const flac = new OggFlac();
+  for (const source of [
+    named("artist=Sigur Rós", "title= Hoppípolla "),
+    named("title=Elton John - Your Song"),
+    named("genre=Jazz"),
+    // Artwork makes the tags larger than an Ogg page can be.
+    named(`comment=${"x".repeat(100_000)}`, "artist=Björk", "title=Jóga"),
+  ])
+    for (const page of pagesOf(source)) flac.push(page);
+  assert.deepEqual(flac.tracks, [
+    { start: 0, name: "Sigur Rós - Hoppípolla" },
+    { start: 1, name: "Elton John - Your Song" },
+    { start: 2, name: "" },
+    { start: 3, name: "Björk - Jóga" },
+  ]);
+});
+
+test("damaged tags do not stop the audio", () => {
+  const source = Buffer.from(named("artist=Air", "title=La femme d’argent"));
+  const expected = decode(source);
+  // The length of the first field comes after the block header.
+  source.fill(0xff, source.indexOf("Lavf") - 4, source.indexOf("Lavf"));
+  const flac = new OggFlac();
+  flac.push(source);
+  assert.deepEqual(flac.tracks, [{ start: 0, name: "" }]);
+  assert.ok(decode(Buffer.concat(flac.take())).equals(expected));
 });
 
 test("other formats are refused at the first page, so the browser can try them itself", () => {
