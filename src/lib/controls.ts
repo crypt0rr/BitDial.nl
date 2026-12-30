@@ -1,6 +1,6 @@
 import { canRead, readStream } from "./live.ts";
 import { get, notify } from "./page.ts";
-import "./saved.ts";
+import { showSaved } from "./saved.ts";
 
 const theme = get("#theme");
 function applyTheme(dark: boolean) {
@@ -63,10 +63,19 @@ const mute = get("#mute");
 const volume = get<HTMLInputElement>("#volume");
 const state = get("#playing-state");
 const track = get("#playing-track");
+type Station = {
+  audio: HTMLAudioElement;
+  button: HTMLButtonElement;
+  name: string;
+  title: string;
+  reading?: AbortController;
+  /** Puts this station in the player. */
+  show: () => void;
+};
 let bufferingTimer: number;
-let active:
-  | { audio: HTMLAudioElement; button: HTMLButtonElement; name: string; reading?: AbortController }
-  | undefined;
+let active: Station | undefined;
+// Plays on until the station that the listener chose after it has sound.
+let leaving: Station | undefined;
 // The station shown in the player, including one that is blocked or has failed.
 let current: HTMLButtonElement | undefined;
 
@@ -89,20 +98,39 @@ function showTrack(station: string, name = "") {
     );
 }
 
-function disconnect() {
-  if (!active) return;
-  const { audio, button, name, reading } = active;
-  active = undefined;
+function mark({ button, name }: Station, playing: boolean) {
+  button.classList.toggle("playing", playing);
+  button.setAttribute("aria-label", `${playing ? "Stop" : "Play"} ${name}`);
+  button.title = playing ? "Stop playback" : "Play in browser";
+}
+function close({ audio, reading }: Station) {
   reading?.abort();
-  window.clearTimeout(bufferingTimer);
-  button.classList.remove("playing");
-  button.setAttribute("aria-label", `Play ${name}`);
-  button.title = "Play in browser";
   audio.pause();
   audio.removeAttribute("src");
   audio.load();
   audio.remove();
-  showTrack(name);
+}
+function disconnect() {
+  window.clearTimeout(bufferingTimer);
+  if (leaving) close(leaving);
+  leaving = undefined;
+  if (!active) return;
+  mark(active, false);
+  close(active);
+  showTrack(active.name);
+  active = undefined;
+}
+/** Returns to the station that plays on while another one connects. */
+function goBack() {
+  if (!leaving || leaving.audio.paused) return false;
+  if (active) {
+    mark(active, false);
+    close(active);
+  }
+  active = leaving;
+  leaving = undefined;
+  active.show();
+  return true;
 }
 
 function hidePlayer() {
@@ -141,9 +169,10 @@ window.addEventListener("pagehide", () => {
 function setVolume(muted: boolean) {
   mute.setAttribute("aria-pressed", String(muted));
   mute.title = muted ? "Unmute" : "Mute";
-  if (active) {
-    active.audio.volume = volume.valueAsNumber;
-    active.audio.muted = muted;
+  for (const station of [active, leaving]) {
+    if (!station) continue;
+    station.audio.volume = volume.valueAsNumber;
+    station.audio.muted = muted;
   }
 }
 // Unmute returns to this level.
@@ -161,120 +190,210 @@ volume.onchange = () => {
   savePlayer();
 };
 
-for (const el of document.querySelectorAll("article")) {
-  const button = el.querySelector<HTMLButtonElement>(".listen");
-  if (!button) continue;
-  button.onclick = () => {
-    if (active?.button === button) return closePlayer();
-    disconnect();
+/** Picks the station to hear after the current one. */
+type Pick = () => HTMLElement | undefined;
+
+/**
+ * Connects to a station. The one that plays goes on until this one has sound. With `pick`, another station
+ * follows when this one does not start, for as long as `audios` lasts.
+ */
+function tune(el: HTMLElement, pick?: Pick, audios = [new Audio()]) {
+  const button = get<HTMLButtonElement>(".listen", el);
+  if (leaving?.button === button && goBack()) return;
+  window.clearTimeout(bufferingTimer);
+  if (active) {
+    mark(active, false);
+    if (!leaving && active.audio.currentTime && !active.audio.paused) leaving = active;
+    else close(active);
+  }
+  const name = el.dataset.name ?? "";
+  const url = get("code", el).textContent ?? "";
+  const audio = audios.shift() ?? new Audio();
+  const station: Station = { audio, button, name, title: "", show };
+  active = station;
+  player.append(audio);
+  setVolume(mute.getAttribute("aria-pressed") === "true");
+
+  function show() {
     current = button;
-    const name = el.dataset.name ?? "";
-    const audio = new Audio();
-    active = { audio, button, name };
-    player.append(audio);
+    mark(station, true);
     player.hidden = false;
     showControls("playing");
     get("#playing-name").textContent = name;
-    showTrack(name);
-    button.classList.add("playing");
-    button.setAttribute("aria-label", `Stop ${name}`);
-    button.title = "Stop playback";
-    setVolume(mute.getAttribute("aria-pressed") === "true");
-
-    const url = get("code", el).textContent ?? "";
-    function play() {
-      audio.play().catch((error) => {
-        // A pause from outside the page while the stream still connects also ends up here.
-        if (error.name === "AbortError") return;
-        if (active?.audio !== audio || error.name !== "NotAllowedError") return fail();
-        // Browsers can refuse sound after a refresh until the listener interacts with the page.
-        disconnect();
-        state.textContent = "Your browser blocked autoplay.";
-        showControls("resumable");
-      });
-    }
-    // Let the browser connect on its own. That works for every stream, but can take longer to start.
-    function connect() {
-      if (!active) return;
-      active.reading?.abort();
-      active.reading = undefined;
-      const wanted = !audio.paused || audio.ended;
-      audio.src = url;
-      if (!wanted) return;
-      waitForAudio();
-      play();
-    }
-    let started = false;
-    // A previous stream can reject play() after the listener switches stations.
-    const fail = () => {
-      if (active?.audio !== audio) return;
-      started ||= audio.currentTime > 0;
-      // The page cannot read this stream, or a connection of the browser itself ended after a while.
-      if (active.reading ? !started : audio.currentTime > 10) return connect();
-      const focused = player.contains(document.activeElement);
-      disconnect();
-      state.textContent = started
-        ? "The stream stopped."
-        : "Can’t play here. Try Copy URL in your own player.";
-      showControls(started ? "resumable" : "failed");
-      if (focused) (started ? resume : dismiss).focus();
-    };
-    let waitingAt = 0;
-    let slow = false;
-    function waitForAudio() {
-      if (active?.audio !== audio) return;
-      waitingAt = audio.currentTime;
-      window.clearTimeout(bufferingTimer);
-      const starting = !audio.currentTime;
-      state.textContent = !starting
-        ? "Buffering…"
-        : slow
-          ? "Still connecting. This can take a minute."
-          : "Connecting…";
-      // Chromium 161 reads 5 MB of a live Ogg FLAC stream when it connects itself, up to a minute at CD quality.
-      const limit = starting && slow ? 70000 : 20000;
-      bufferingTimer = window.setTimeout(() => {
-        if (slow || audio.currentTime) return fail();
-        slow = true;
-        if (active?.reading) connect();
-        waitForAudio();
-      }, limit);
-    }
-    audio.onerror = audio.onended = fail;
-    const live = () => {
-      if (active?.audio !== audio || audio.paused) return;
-      window.clearTimeout(bufferingTimer);
-      // Firefox sends no waiting event when a live stream goes silent. Check that the position keeps moving.
-      const position = audio.currentTime;
-      bufferingTimer = window.setTimeout(() => {
-        if (audio.currentTime > position + 1) live();
-        else waitForAudio();
-      }, 3000);
-      const label = `Live · ${el.dataset.depth} / ${el.dataset.rate}`;
-      if (state.textContent !== label) state.textContent = label;
-    };
-    audio.onplaying = live;
-    audio.ontimeupdate = () => {
-      if (audio.currentTime > waitingAt + 0.25) live();
-    };
-    audio.onwaiting = waitForAudio;
-    // Media keys, headsets and lock screens pause the element without using the page.
-    audio.onpause = () => {
-      if (active?.audio !== audio || audio.ended) return;
-      window.clearTimeout(bufferingTimer);
-      state.textContent = "Paused";
-    };
+    showTrack(name, station.title);
+    showSaved(el.dataset.id ?? "", name);
     waitForAudio();
+    live();
+  }
+  function play() {
+    audio.play().catch((error) => {
+      // A pause from outside the page while the stream still connects also ends up here.
+      if (error.name === "AbortError" || active !== station) return;
+      if (error.name !== "NotAllowedError") return fail();
+      // Browsers can refuse sound after a refresh until the listener interacts with the page.
+      disconnect();
+      state.textContent = "Your browser blocked autoplay.";
+      showControls("resumable");
+    });
+  }
+  // Let the browser connect on its own. That works for every stream, but can take longer to start.
+  function connect() {
+    station.reading?.abort();
+    station.reading = undefined;
+    const wanted = !audio.paused || audio.ended;
+    audio.src = url;
+    if (!wanted) return;
+    waitForAudio();
+    play();
+  }
+  let started = false;
+  // A previous stream can reject play() after the listener switches stations.
+  function fail() {
+    if (active !== station) return;
+    started ||= audio.currentTime > 0;
+    // The page cannot read this stream, or a connection of the browser itself ended after a while.
+    if (station.reading ? !started : audio.currentTime > 10) return connect();
+    giveUp();
+  }
+  function giveUp() {
+    const other = !started && audios.length ? pick?.() : undefined;
+    if (other) {
+      notify(`${name} did not start. Trying another station.`);
+      return tune(other, pick, audios);
+    }
+    if (!started && goBack()) return notify(`${name} can’t play here. Try Copy URL in your own player.`);
+    const focused = player.contains(document.activeElement);
+    disconnect();
+    state.textContent = started ? "The stream stopped." : "Can’t play here. Try Copy URL in your own player.";
+    showControls(started ? "resumable" : "failed");
+    if (focused) (started ? resume : dismiss).focus();
+  }
+  let waitingAt = 0;
+  let slow = false;
+  function waitForAudio() {
+    if (active !== station) return;
+    waitingAt = audio.currentTime;
+    window.clearTimeout(bufferingTimer);
+    const starting = !audio.currentTime;
+    state.textContent = !starting
+      ? "Buffering…"
+      : slow
+        ? "Still connecting. This can take a minute."
+        : "Connecting…";
+    // Chromium 161 reads 5 MB of a live Ogg FLAC stream when it connects itself, up to a minute at CD quality.
+    // Somebody who turns the dial does not wait that long.
+    const limit = starting && pick ? 10000 : starting && slow ? 70000 : 20000;
+    bufferingTimer = window.setTimeout(() => {
+      if (starting && pick && !audio.currentTime) return giveUp();
+      if (slow || audio.currentTime) return fail();
+      slow = true;
+      if (station.reading) connect();
+      waitForAudio();
+    }, limit);
+  }
+  function live() {
+    if (active !== station || audio.paused) return;
+    if (leaving) {
+      // Firefox says that it plays a moment before there is sound.
+      if (!audio.currentTime) return;
+      close(leaving);
+      leaving = undefined;
+    }
+    window.clearTimeout(bufferingTimer);
+    // Firefox sends no waiting event when a live stream goes silent. Check that the position keeps moving.
+    const position = audio.currentTime;
+    bufferingTimer = window.setTimeout(() => {
+      if (audio.currentTime > position + 1) live();
+      else waitForAudio();
+    }, 3000);
+    const label = `Live · ${el.dataset.depth} / ${el.dataset.rate}`;
+    if (state.textContent !== label) state.textContent = label;
+  }
+  audio.onerror = audio.onended = fail;
+  audio.onplaying = live;
+  audio.ontimeupdate = () => {
+    if (audio.currentTime > (leaving ? 0 : waitingAt + 0.25)) live();
+  };
+  audio.onwaiting = waitForAudio;
+  // Media keys, headsets and lock screens pause the element without using the page.
+  audio.onpause = () => {
+    if (active !== station || audio.ended) return;
+    window.clearTimeout(bufferingTimer);
+    state.textContent = "Paused";
+  };
+  function start() {
+    if (active !== station) return;
     if (canRead(audio)) {
       const reading = new AbortController();
-      active.reading = reading;
-      readStream(audio, url, reading.signal, (title) => showTrack(name, title)).catch(() => {
+      station.reading = reading;
+      readStream(audio, url, reading.signal, (title) => {
+        station.title = title;
+        if (active === station) showTrack(name, title);
+      }).catch(() => {
         if (!reading.signal.aborted) fail();
       });
     } else audio.src = url;
     play();
+  }
+  show();
+  // Quick presses on Next pass several stations. Connect only to the one where the listener stops.
+  if (pick) window.setTimeout(start, 300);
+  else start();
+}
+
+for (const button of document.querySelectorAll<HTMLButtonElement>(".listen")) {
+  button.onclick = () => {
+    if (active?.button === button) closePlayer();
+    else tune(button.closest("article") as HTMLElement);
   };
   button.disabled = false;
+}
+
+// The home page has a list to turn through. It follows the filters, the sorting and My stations.
+const surprise = document.querySelector<HTMLButtonElement>("#surprise");
+if (surprise) {
+  const playable = () => Array.from(document.querySelectorAll<HTMLElement>("#rows article:has(.listen)"));
+  const turn = (pick: Pick) => {
+    const el = pick();
+    if (!el) return notify("No other station in this list plays in the browser.");
+    // One for this station and three for others when it does not start. Safari lets them play later because this
+    // press loads them.
+    const audios = Array.from({ length: 4 }, () => new Audio());
+    for (const audio of audios) audio.load();
+    tune(el, pick, audios);
+  };
+  const step = (by: 1 | -1) => () => {
+    const rows = playable();
+    const from = rows.findIndex((el) => el.contains(current ?? null));
+    for (let i = 1; i < rows.length; i++) {
+      const el = rows.at((from + by * i) % rows.length);
+      if (!el || el.hidden) continue;
+      el.scrollIntoView({ block: "nearest" });
+      return el;
+    }
+  };
+  const heard = new Set<HTMLElement>();
+  const random = () => {
+    const tuned = [active, leaving].map((station) => station?.button.closest("article"));
+    const rows = playable().filter((el) => !el.hidden && !tuned.includes(el));
+    if (rows.every((el) => heard.has(el))) heard.clear();
+    const fresh = rows.filter((el) => !heard.has(el));
+    const el = fresh[Math.floor(Math.random() * fresh.length)];
+    if (el) heard.add(el);
+    return el;
+  };
+  for (const [id, by, action] of [
+    ["#previous", -1, "previoustrack"],
+    ["#next", 1, "nexttrack"],
+  ] as const) {
+    const button = get(id);
+    button.hidden = false;
+    button.onclick = () => turn(step(by));
+    // Headsets, keyboards and lock screens.
+    if ("mediaSession" in navigator) navigator.mediaSession.setActionHandler(action, () => turn(step(by)));
+  }
+  surprise.onclick = () => turn(random);
+  surprise.disabled = false;
 }
 
 function readPlayer(): string | undefined {

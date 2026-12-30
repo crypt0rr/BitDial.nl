@@ -413,7 +413,8 @@ test("the player notices a silent stream and a pause from outside the page", asy
   answer = false;
   await page.locator(".listen").nth(1).click();
   await expect(state).toHaveText("Connecting…");
-  await audio.evaluate((el: HTMLAudioElement) => el.pause());
+  // Until then the first station plays on.
+  await audio.last().evaluate((el: HTMLAudioElement) => el.pause());
   await expect(state).toHaveText("Paused");
   await page.waitForTimeout(300);
   await expect(state).toHaveText("Paused");

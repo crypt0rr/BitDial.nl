@@ -864,8 +864,11 @@ dialog p {
     grid-template-columns: 1fr 1fr;
     gap: 10px;
   }
-  .search {
+  .search,
+  #surprise {
     grid-column: 1 / -1;
+  }
+  .search {
     height: 46px;
     padding: 0 12px;
   }
@@ -1054,7 +1057,7 @@ dialog p {
   bottom: max(12px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: min(510px, calc(100% - 24px));
+  width: min(640px, calc(100% - 24px));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1106,9 +1109,15 @@ dialog p {
   flex-basis: 100%;
   overflow: hidden;
   overflow-wrap: anywhere;
-  /* Start below the name, next to the round button. */
-  padding-left: 50px;
+  order: 1;
   font-size: 13px;
+}
+.dial {
+  display: flex;
+  gap: 4px;
+}
+#dismiss {
+  margin-left: auto;
 }
 body:has(#player:not([hidden])) {
   padding-bottom: 150px;
@@ -1119,6 +1128,30 @@ html:has(#player:not([hidden])) {
 #player:not([hidden]) + #toast {
   bottom: 150px;
   z-index: 5;
+}
+@media (max-width: 600px) {
+  /* The star stays next to the name. The other buttons follow below the title. */
+  .now {
+    flex-basis: calc(100% - 50px);
+  }
+  .dial,
+  #mute,
+  #volume,
+  #dismiss {
+    order: 2;
+  }
+  #mute {
+    margin-left: auto;
+  }
+  body:has(#player:not([hidden])) {
+    padding-bottom: 190px;
+  }
+  html:has(#player:not([hidden])) {
+    scroll-padding-bottom: 190px;
+  }
+  #player:not([hidden]) + #toast {
+    bottom: 190px;
+  }
 }
 
 .station-link {

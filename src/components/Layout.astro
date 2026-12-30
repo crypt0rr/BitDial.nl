@@ -1,5 +1,18 @@
 ---
-import { Headphones, Play, Square, Volume2, VolumeX, Moon, Sun, ArrowUpRight, X } from "@lucide/astro";
+import {
+  Headphones,
+  Play,
+  Square,
+  SkipBack,
+  SkipForward,
+  Star,
+  Volume2,
+  VolumeX,
+  Moon,
+  Sun,
+  ArrowUpRight,
+  X,
+} from "@lucide/astro";
 import { suggestionURL } from "../lib/suggestions.ts";
 import theme from "../lib/theme.js?url&no-inline";
 import "../styles/main.css";
@@ -111,16 +124,27 @@ const graph = {
       <span>Stream quality is based on the listed format source. Availability may vary by region.</span>
     </footer>
     <section id="player" aria-label="Radio player" hidden>
-      <button id="stop" aria-label="Stop playback" title="Stop playback">
-        <Square size={17} fill="currentColor" />
-      </button>
-      <button id="resume" hidden>
-        <Play size={15} fill="currentColor" />
-        Resume
-      </button>
       <div class="now" role="status" aria-atomic="true">
         <strong id="playing-name"></strong>
         <span id="playing-state"></span>
+      </div>
+      <button id="keep" class="save" aria-pressed="false" title="Save to My stations">
+        <Star size={18} />
+      </button>
+      <div class="dial">
+        <button id="previous" aria-label="Previous station" title="Previous station" hidden>
+          <SkipBack size={18} fill="currentColor" />
+        </button>
+        <button id="stop" aria-label="Stop playback" title="Stop playback">
+          <Square size={17} fill="currentColor" />
+        </button>
+        <button id="resume" hidden>
+          <Play size={15} fill="currentColor" />
+          Resume
+        </button>
+        <button id="next" aria-label="Next station" title="Next station" hidden>
+          <SkipForward size={18} fill="currentColor" />
+        </button>
       </div>
       <button id="mute" aria-label="Mute" aria-pressed="false">
         <Volume2 size={20} />
@@ -145,6 +169,10 @@ const graph = {
       <p>
         Choose <b>Play</b> on a station’s artwork to connect directly to the broadcaster. You can keep
         searching and filtering while you listen. Choosing <b>Stop</b> or opening another page disconnects.
+      </p>
+      <p>
+        <b>Previous</b> and <b>Next</b> in the player, on your headset or on your keyboard turn through the
+        stations in the list. <b>Surprise me</b> picks one for you.
       </p>
       <p>HTTP streams and formats your browser cannot play need an external player.</p>
       <ol>
