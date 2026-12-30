@@ -86,7 +86,8 @@ test("a station that stays away can be resumed later", async ({ page }) => {
   online = false;
   await faster(page);
   await expect.poll(() => position(page), { timeout: 20_000 }).toBeGreaterThan(19);
-  await expect(state(page)).toHaveText("Buffering…");
+  // Firefox does not report the silence. At this speed the page needs two checks of 3 seconds to notice it.
+  await expect(state(page)).toHaveText("Buffering…", { timeout: 15_000 });
   await page.clock.runFor(21_000);
   await expect(state(page)).toHaveText("The stream stopped.");
   online = true;
