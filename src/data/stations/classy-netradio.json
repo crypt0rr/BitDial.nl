@@ -11,6 +11,7 @@
       "codec": "FLAC",
       "container": "Ogg",
       "bitDepth": 24,
+      "bitsUsed": { "bits": 24, "date": "2026-12-30" },
       "sampleRate": 48000,
       "channels": 2,
       "bitrate": {

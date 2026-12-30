@@ -12,6 +12,7 @@
       "container": "Ogg",
       "sampleRate": 44100,
       "bitDepth": 24,
+      "bitsUsed": { "bits": 10, "date": "2026-12-30" },
       "channels": 2,
       "bitrate": {
         "mode": "variable"

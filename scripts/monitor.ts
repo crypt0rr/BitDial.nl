@@ -394,12 +394,12 @@ export function signalReport(results: Result[]) {
   return [
     "### Audio signal · 20 seconds",
     "",
-    "| Stream | Result | RMS (dBFS) | Peak (dBFS) | Longest silence (s) |",
-    "| --- | --- | ---: | ---: | ---: |",
+    "| Stream | Result | RMS (dBFS) | Peak (dBFS) | Longest silence (s) | Bits in use |",
+    "| --- | --- | ---: | ---: | ---: | ---: |",
     ...results.map((result) => {
       const { id, outcome, audio } = result;
       const status = outcome === "ok" ? (audio ? "Detected" : "Unverified") : explain(result);
-      return `| ${id} | ${status} | ${audio ? `${level(audio.rms)} | ${level(audio.peak)} | ${(audio.silenceMs / 1000).toFixed(3)}` : "— | — | —"} |`;
+      return `| ${id} | ${status} | ${audio ? `${level(audio.rms)} | ${level(audio.peak)} | ${(audio.silenceMs / 1000).toFixed(3)} | ${audio.bits ?? "—"}` : "— | — | — | —"} |`;
     }),
   ].join("\n");
 }

@@ -2,6 +2,16 @@
 // The frames are copied as they are, so the audio stays lossless.
 type Bytes = Uint8Array<ArrayBuffer>;
 type Frame = { data: Uint8Array; samples: number };
+/** One frame, with the second of audio where it starts. `bits` is 0 for silence. */
+type Measured = {
+  start: number;
+  seconds: number;
+  bytes: number;
+  depth: number;
+  rate: number;
+  bits: number;
+  mid: boolean;
+};
 
 /** Joins 32-bit numbers, text and bytes. */
 function join(...parts: (number | string | Uint8Array)[]): Bytes {
@@ -68,16 +78,45 @@ function fragment(sequence: number, time: number, frames: Frame[]) {
   return join(index(index(0).length + 8), box("mdat", ...frames.map(({ data }) => data)));
 }
 
+/** The position after the frame number, which has as many bytes as its first byte has leading ones. */
+function afterNumber(frame: Uint8Array) {
+  let at = 5;
+  if (frame[4] & 0x80) for (let bits = frame[4] << 1; bits & 0x80; bits <<= 1) at++;
+  return at;
+}
 /** The number of samples per channel, from the header of a FLAC frame (RFC 9639 §9.1). */
 function samplesIn(frame: Uint8Array) {
   const code = frame[2] >> 4;
   if (code === 1) return 192;
   if (code >= 2 && code <= 5) return 144 << code;
   if (code >= 8) return 1 << code;
-  // The size follows the frame number, which has as many bytes as its first byte has leading ones.
-  let at = 5;
-  if (frame[4] & 0x80) for (let bits = frame[4] << 1; bits & 0x80; bits <<= 1) at++;
+  const at = afterNumber(frame);
   return (code === 6 ? frame[at] : frame[at] * 256 + frame[at + 1]) + 1;
+}
+/**
+ * The bits per sample that a frame fills. An encoder leaves out the lowest bits when they are zero in every
+ * sample, and counts them in the header of the first channel (RFC 9639 §9.2). No audio has to be decoded.
+ */
+function bitsIn(frame: Uint8Array, depth: number) {
+  const size = frame[2] >> 4;
+  const rate = frame[2] & 15;
+  // The block size and the sample rate can follow the frame number. A checksum ends the frame header.
+  const at =
+    afterNumber(frame) + (size === 6 ? 1 : size === 7 ? 2 : 0) + (rate === 12 ? 1 : rate > 12 ? 2 : 0) + 1;
+  // Every sample has the same value.
+  if (!(frame[at] >> 1)) return 0;
+  let empty = frame[at] & 1;
+  // As many zeros follow as there are more empty bits.
+  while (empty && empty < depth && !((frame[at + ((empty + 7) >> 3)] << ((empty - 1) & 7)) & 0x80)) empty++;
+  return depth - empty;
+}
+/** The number of bits that the audio fills most of the time, or 0 when that is unknown. */
+export function bitsUsed(frames: Measured[]) {
+  const sound = frames.filter(({ bits }) => bits);
+  // The average of two channels can fill one bit more than the channels do.
+  const exact = sound.filter(({ mid }) => !mid);
+  const bits = (exact.length ? exact : sound).map((frame) => frame.bits).sort((a, b) => a - b);
+  return bits[bits.length >> 1] ?? 0;
 }
 
 const text = new TextDecoder();
@@ -105,11 +144,14 @@ export class OggFlac {
   ready = 0;
   /** The name of each track, with the second of audio where it starts. */
   tracks: { start: number; name: string }[] = [];
+  /** What `take` returned so far. The user of this class removes what it no longer needs. */
+  frames: Measured[] = [];
   #rest: Bytes = new Uint8Array();
   #serial: number | undefined;
   #partial: Uint8Array[] = [];
   #info = "";
   #rate = 0;
+  #depth = 0;
   #time = 0;
   #sequence = 0;
   #frames: Frame[] = [];
@@ -179,6 +221,7 @@ export class OggFlac {
     if (!rate) throw new Error("Unknown sample rate");
     if (this.#rate) this.#time = Math.ceil((this.#time / this.#rate) * rate);
     this.#rate = rate;
+    this.#depth = (((info[12] & 1) << 4) | (info[13] >> 4)) + 1;
     // The rest of STREAMINFO differs per track and is not needed for playback.
     const format = info.slice(0, 18).join();
     if (format !== this.#info) this.#segments.push(header(info, rate));
@@ -212,7 +255,19 @@ export class OggFlac {
   #close() {
     if (!this.#frames.length) return;
     this.#segments.push(fragment(++this.#sequence, this.#time, this.#frames));
-    for (const { samples } of this.#frames) this.#time += samples;
+    const [depth, rate] = [this.#depth, this.#rate];
+    for (const { data, samples } of this.#frames) {
+      this.frames.push({
+        start: this.#time / rate,
+        seconds: samples / rate,
+        bytes: data.length,
+        depth,
+        rate,
+        bits: bitsIn(data, depth),
+        mid: data[3] >> 4 === 10,
+      });
+      this.#time += samples;
+    }
     this.#frames = [];
   }
 }

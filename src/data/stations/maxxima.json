@@ -10,6 +10,7 @@
       "url": "https://maxxima.mine.nu/maxx.ogg",
       "codec": "FLAC",
       "bitDepth": 24,
+      "bitsUsed": { "bits": 10, "date": "2026-12-30" },
       "sampleRate": 48000,
       "channels": 2,
       "bitrate": {

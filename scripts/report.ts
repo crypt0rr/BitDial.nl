@@ -126,7 +126,7 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
   const changes = state.changes ?? [];
   for (const c of changes)
     lines.push(
-      `- **${c.id}** · ${c.count} consistent format observations since ${new Date(c.first).toISOString()}.`,
+      `- **${c.id}** · ${c.count} consistent ${c.bits ? `readings of ${c.bits} bits in use` : "format observations"} since ${new Date(c.first).toISOString()}.`,
     );
   const recovered = history.failures.filter(
     (f) => !state.failures.some((n) => n.id === f.id && n.url === f.url),
@@ -374,11 +374,20 @@ export async function report(mode: string, env: NodeJS.ProcessEnv, artifact?: un
       const affected = presets
         .filter((p) => p.matches(entry.stream) || p.matches(updated))
         .map((p) => p.file);
+      const period = `from ${new Date(change.first).toISOString()} to ${new Date(change.last).toISOString()}`;
       const detail = [
         "<!-- bitdial-format -->",
-        differences(entry.stream, change.format).join(", "),
-        `${change.count} consistent FLAC STREAMINFO readings from ${new Date(change.first).toISOString()} to ${new Date(change.last).toISOString()}.`,
-        `Affected playlists — ${affected.join(", ")}. Review the format and any existing station notes before merging.`,
+        ...(change.bits
+          ? [
+              `bits in use ${entry.stream.bitsUsed?.bits ?? "unknown"} → ${change.bits} of ${entry.stream.bitDepth}`,
+              `${change.count} consistent samples of 20 seconds ${period}.`,
+              "The listed format and the playlists stay the same.",
+            ]
+          : [
+              differences(entry.stream, change.format).join(", "),
+              `${change.count} consistent FLAC STREAMINFO readings ${period}.`,
+              `Affected playlists — ${affected.join(", ")}. Review the format and any existing station notes before merging.`,
+            ]),
         `[Latest check](https://github.com/${repo}/actions/runs/${run})`,
       ].join("\n\n");
       change.proposal = await propose(

@@ -1,4 +1,4 @@
-import { OggFlac } from "./ogg-flac.ts";
+import { bitsUsed, OggFlac } from "./ogg-flac.ts";
 
 const type = 'audio/mp4; codecs="fLaC"';
 // iPhones only have this variant.
@@ -7,6 +7,9 @@ const Source = Managed ?? window.MediaSource;
 const seconds = 2;
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
+/** The format that the station sends, with the bits in use and the bitrate of the last ten seconds. */
+export type Quality = { depth: number; rate: number; bits: number; kbps: number };
+
 /** Safari keeps its own player for Ogg FLAC, except in versions that have none. */
 export const canRead = (audio: HTMLAudioElement) =>
   Boolean(Source?.isTypeSupported(type)) && !(Managed && audio.canPlayType('audio/ogg; codecs="flac"'));
@@ -14,13 +17,15 @@ export const canRead = (audio: HTMLAudioElement) =>
 /**
  * Reads the stream in the page and plays it as soon as there is some audio. Chromium itself first collects
  * 5 MB. Connects again when the connection ends, until the signal aborts. Rejects when the page may not read
- * the stream or the browser cannot play it this way. Calls `onTrack` when the listener hears a new track.
+ * the stream or the browser cannot play it this way. Calls `onTrack` when the listener hears a new track, and
+ * `onQuality` every two seconds.
  */
 export async function readStream(
   audio: HTMLAudioElement,
   url: string,
   signal: AbortSignal,
   onTrack: (name: string) => void,
+  onQuality: (quality: Quality) => void,
 ) {
   const source = new Source();
   const opened = new Promise((resolve) => source.addEventListener("sourceopen", resolve, { once: true }));
@@ -66,6 +71,25 @@ export async function readStream(
     if (track) onTrack(track.name);
   };
   audio.addEventListener("timeupdate", showTrack, { signal });
+  let next = 1;
+  const measure = () => {
+    const now = audio.currentTime;
+    if (now < next) return;
+    next = now + 2;
+    flac.frames = flac.frames.filter(({ start }) => start > now - 10);
+    const heard = flac.frames.filter(({ start }) => start <= now);
+    const last = heard.at(-1);
+    if (!last) return;
+    const { depth, rate } = last;
+    const sum = (key: "bytes" | "seconds") => heard.reduce((total, frame) => total + frame[key], 0);
+    onQuality({
+      depth,
+      rate,
+      bits: bitsUsed(heard.filter((frame) => frame.depth === depth)),
+      kbps: Math.round((sum("bytes") * 8) / sum("seconds") / 1000),
+    });
+  };
+  audio.addEventListener("timeupdate", measure, { signal });
   async function readConnection() {
     const response = await fetch(url, { signal, credentials: "omit", cache: "no-store" });
     if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);

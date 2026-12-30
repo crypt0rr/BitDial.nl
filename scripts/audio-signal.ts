@@ -1,11 +1,14 @@
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
 import { z } from "zod";
+import { bitsUsed, OggFlac } from "../src/lib/ogg-flac.ts";
 
 export const levelsSchema = z.strictObject({
   rms: z.number().min(-160).max(0).nullable(),
   peak: z.number().min(-160).max(0).nullable(),
   silenceMs: z.int().min(0).max(20000),
+  // The bits that the audio fills most of the time. Unknown for silence and for native FLAC.
+  bits: z.int().min(1).max(32).optional(),
 });
 export type Levels = z.infer<typeof levelsSchema>;
 export const audioFailures = ["silent", "stalled", "undecodable"] as const;
@@ -80,8 +83,20 @@ export function decode(input: Readable, header: Buffer, channels: number, signal
       input.unpipe(child.stdin);
       child.kill("SIGKILL");
     }
+    // Reads the frame headers of an Ogg stream. Native FLAC does not tell where a frame begins.
+    const flac = header.toString("ascii", 0, 4) === "OggS" ? new OggFlac() : undefined;
+    function measure(chunk: Buffer) {
+      try {
+        flac?.push(chunk);
+        flac?.take();
+      } catch {
+        // The decoder decides whether the audio is fine.
+      }
+    }
+    measure(header);
     function bound(chunk: Buffer) {
       size += chunk.length;
+      measure(chunk);
       if (size > limit) stop();
     }
     child.on("error", reject);
@@ -114,12 +129,14 @@ export function decode(input: Readable, header: Buffer, channels: number, signal
         resolve({ outcome: signal.aborted || count || size === header.length ? "stalled" : "undecodable" });
         return;
       }
+      const bits = bitsUsed(flac?.frames ?? []);
       resolve({
         outcome: longest >= 18 * rate ? "silent" : "ok",
         audio: {
           rms: db(Math.sqrt(sum / (count * channels))),
           peak: db(peak),
           silenceMs: Math.floor((longest * 1000) / rate),
+          ...(bits && { bits }),
         },
       });
     });

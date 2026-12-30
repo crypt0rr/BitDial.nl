@@ -49,6 +49,19 @@ test("reject unknown containers, contradictory redirects and future dates", () =
   assert(valid({ source: verified(0) }));
   assert(!valid({ source: verified(30) }));
 });
+test("bits in use only belong to streams of more than 16 bits and never exceed their format", () => {
+  const { bitsUsed: _, ...plain } = stream;
+  const valid = (bitDepth: number, bits: number, date = "2026-12-30") =>
+    stationSchema.safeParse({ ...station, streams: [{ ...plain, bitDepth, bitsUsed: { bits, date } }] })
+      .success;
+  assert(valid(24, 24));
+  assert(valid(24, 10));
+  assert(valid(32, 24));
+  assert(!valid(24, 25));
+  assert(!valid(24, 0));
+  assert(!valid(24, 16, "2999-01-01"));
+  assert(!valid(16, 16));
+});
 test("reject duplicates and hide archived variants", () => {
   assert.throws(() => published([station, station]), /Duplicate stream ID/);
   assert.throws(

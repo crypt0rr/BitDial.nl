@@ -10,6 +10,7 @@
       "url": "https://blueswave.radio/flacmd",
       "codec": "FLAC",
       "bitDepth": 24,
+      "bitsUsed": { "bits": 19, "date": "2026-12-30" },
       "sampleRate": 48000,
       "channels": 2,
       "bitrate": {

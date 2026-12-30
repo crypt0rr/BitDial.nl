@@ -64,6 +64,8 @@ export const streamSchema = z
     // The monitor compares these names exactly. "OGG" would read as a changed format.
     container: z.enum(["Ogg", "Native FLAC", "MP4", "CAF", "WAV"]).optional(),
     bitDepth: z.union([z.literal(16), z.literal(24), z.literal(32)]),
+    // The bits that the audio fills most of the time, for streams of more than 16 bits.
+    bitsUsed: z.strictObject({ bits: z.int().min(1), date }).optional(),
     sampleRate: z.int().min(44100).max(768000),
     channels: z.int().min(1).max(32).nullable(),
     bitrate,
@@ -81,6 +83,10 @@ export const streamSchema = z
   .refine(
     (s) => (s.status === "archived") === Boolean(s.archive),
     "Archived streams require a reason and date",
+  )
+  .refine(
+    ({ bitsUsed, bitDepth }) => !bitsUsed || (bitDepth > 16 && bitsUsed.bits <= bitDepth),
+    "Use bitsUsed for streams of more than 16 bits only, and never above bitDepth",
   )
   .refine(
     (s) => !(s.redirectsToHttp && s.url.startsWith("http:")),

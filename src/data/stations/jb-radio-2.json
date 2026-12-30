@@ -10,6 +10,7 @@
       "url": "https://mediacp.jb-radio.net:8001/flac",
       "codec": "FLAC",
       "bitDepth": 24,
+      "bitsUsed": { "bits": 16, "date": "2026-12-30" },
       "sampleRate": 44100,
       "channels": 2,
       "bitrate": {

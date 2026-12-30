@@ -672,7 +672,9 @@ test("a week of equal readings opens one format PR, which a close or a recovery 
   );
   const proposed = JSON.parse(h.files.get(entry.path) ?? "").streams.find((s: typeof a) => s.id === id);
   const source = { kind: "measured", reference: "FLAC STREAMINFO", verified: "2026-02-08" };
-  assert.deepEqual(proposed, { ...entry.stream, ...format, source });
+  // The bits in use were measured in the old format.
+  const { bitsUsed: _, ...stream } = entry.stream;
+  assert.deepEqual(proposed, { ...stream, ...format, source });
   await publish(29);
   assert.equal(h.pulls.length, 1);
   // The owner closes the PR. It must not come back.
@@ -692,4 +694,29 @@ test("a week of equal readings opens one format PR, which a close or a recovery 
     [201, 202, 203],
   );
   assert.deepEqual(h.state().changes, []);
+});
+
+test("a week of equal samples opens one PR for the bits in use", async (t) => {
+  const h = setup(t, []);
+  h.env.ARCHIVE_PROPOSALS = "false";
+  h.env.FORMAT_PROPOSALS = "true";
+  const entry = readCatalog().find((e) => e.stream.bitsUsed?.bits === 24);
+  assert.ok(entry);
+  const { id } = entry.stream;
+  const audio = { rms: -20, peak: -1, silenceMs: 0, bits: 16 };
+  const results = readings().map((r) => (r.id === id ? { ...r, audio } : r));
+  let changes: Change[] = [];
+  for (let i = 0; i < 28; i++) changes = trackChanges(changes, start + i * 6 * hour, streams, results);
+  h.issue.body = issueBody("", { lastRun: "27", failures: [], changes });
+  h.env.GITHUB_RUN_ID = "28";
+  await h.publish(results);
+  assert.equal(h.pulls.length, 1);
+  assert.equal(h.pulls[0].head.ref, `bitdial-format/${id}/${start}/28-1`);
+  assert.match(
+    h.pulls[0].body ?? "",
+    /bits in use 24 → 16 of 24\n\n29 consistent samples of 20 seconds from 2026-02-01.* to 2026-02-08.*stay the same/s,
+  );
+  assert.match(h.issue.body, /29 consistent readings of 16 bits in use since 2026-02-01/);
+  const proposed = JSON.parse(h.files.get(entry.path) ?? "").streams.find((s: typeof a) => s.id === id);
+  assert.deepEqual(proposed, { ...entry.stream, bitsUsed: { bits: 16, date: "2026-02-08" } });
 });

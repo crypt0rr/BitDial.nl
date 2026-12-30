@@ -92,6 +92,7 @@ test("each row shows the country, the quality, the limits and the links of its s
     expect(place, s.id).toBe(country);
     expect(quality, s.id).toContain(s.codec);
     expect(quality, s.id).toContain(`${s.bitDepth}-bit / ${s.sampleRate / 1000} kHz`);
+    expect(quality?.match(/uses (\d+) bits/)?.[1], s.id).toBe(s.bitsUsed?.bits.toString());
     expect(warnings, s.id).toEqual([
       ...(s.url.startsWith("http:") ? ["HTTP · External player only"] : []),
       ...(s.redirectsToHttp ? ["Redirects to HTTP · External player only"] : []),

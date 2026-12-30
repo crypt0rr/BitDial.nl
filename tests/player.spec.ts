@@ -15,6 +15,8 @@ function tagged(data: Buffer, ...tags: string[]) {
   const page = Buffer.from([...data.subarray(second, second + 26), 1, block.length, ...block]);
   return Buffer.concat([data.subarray(0, second), page, data.subarray(data.indexOf("OggS", second + 1))]);
 }
+/** Eight seconds in 24-bit / 48 kHz that use 10 bits. */
+const padded = await readFile("tests/fixtures/padded.ogg");
 type Answer = { body: Buffer; headers?: Record<string, string> } | "refuse" | "wait";
 
 /** Answers every broadcaster and returns the requests. Playwright lets the page read a reply without headers. */
@@ -90,6 +92,26 @@ test("the artist and title change when the listener hears the next track", async
   await page.locator(".listen").nth(1).click();
   await expect(shown).toBeHidden();
   expect(await metadata()).toEqual([await page.locator("#playing-name").textContent(), ""]);
+});
+
+test("the player shows what the station really sends", async ({ page }) => {
+  await withoutOgg(page);
+  await serve(page, (request) => ({ body: request === 1 ? padded : track }));
+  await page.goto("/");
+  const stations = page.locator('article[data-depth="16-bit"][data-rate="44.1 kHz"] .listen');
+  const numbers = page.locator("#playing-quality");
+  await stations.first().click();
+  await expect(numbers).toHaveText(/^\s*· uses\s10\sbits · \d+\skbps$/, { timeout: 15_000 });
+  const kbps = Number((await numbers.textContent())?.match(/(\d+)\skbps/)?.[1]);
+  expect(Math.abs(kbps / ((padded.length * 8) / 8 / 1000) - 1)).toBeLessThan(0.1);
+  // The list says 16-bit / 44.1 kHz.
+  await expect(state(page)).toHaveText("Live · 24-bit / 48 kHz");
+  // Screen readers would announce every new number over the music.
+  await expect(page.locator("[role=status] #playing-quality")).toHaveCount(0);
+  await expect(page.locator("[role=status] #playing-state")).toHaveCount(1);
+  // The next station starts without the numbers of this one. Silence fills no bits, which is not a fault.
+  await stations.nth(1).click();
+  await expect(numbers).toHaveText(/^\s*· \d+\skbps$/, { timeout: 15_000 });
 });
 
 test("the name of the station and placeholders are not shown as a title", async ({ page }) => {
@@ -211,7 +233,14 @@ test("Safari keeps its own player for the streams that it supports", async ({ pa
   const requests = await serve(page, () => ({ body: track }));
   await page.goto("/");
   await play(page);
-  await expect(state(page)).toContainText("Live");
+  const { depth, rate } = await page
+    .locator("article:has(.listen)")
+    .first()
+    .evaluate((el) => ({ ...el.dataset }));
+  await expect(state(page)).toHaveText(`Live · ${depth} / ${rate}`);
+  // The page never sees the audio, so it has nothing to measure.
+  await expect.poll(() => position(page)).toBeGreaterThan(1.5);
+  await expect(page.locator("#playing-quality")).toBeEmpty();
   await expect(audio(page)).toHaveAttribute("src", /^https:/);
   expect(new Set(requests).size).toBe(1);
 });
