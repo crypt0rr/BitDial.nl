@@ -112,6 +112,10 @@ a:hover {
 :focus-visible {
   outline: 2px solid var(--accent);
 }
+/* The heading of a page that opens gets the focus for screen readers. It is not a control. */
+h1:focus {
+  outline: 0;
+}
 h1,
 h2,
 p {
@@ -686,6 +690,8 @@ footer a {
   margin: 12px auto;
 }
 footer {
+  /* It stays when another page opens. Browsers would move the new page to keep it where it was. */
+  overflow-anchor: none;
   justify-content: space-between;
   padding: 32px 0;
   gap: 20px;

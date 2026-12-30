@@ -292,17 +292,12 @@ test("a refresh resumes the station, volume and mute until playback is stopped",
   await expect(state).toContainText("Live");
   expect(new Set(requests)).toEqual(new Set([url]));
 
-  // Opening another page ends playback, and a later refresh there must not bring it back.
+  // The page of the station keeps it, also after a refresh there.
   await row.locator(".station-link").click();
   await expect(page.locator(".station-page")).toBeVisible();
-  await expect(page.locator("#player")).toBeHidden();
-  // The page forgets the station when its script runs, so let that happen before the refresh.
-  await expect(page.locator(".listen").first()).toBeEnabled();
+  await expect(state).toContainText("Live");
   await page.reload();
-  await expect(page.locator(".listen").first()).toBeEnabled();
-  await expect(page.locator("#player")).toBeHidden();
-
-  await page.locator(".listen").first().click();
+  await expect(page.locator(".station-page")).toBeVisible();
   await expect(state).toContainText("Live");
   await page.locator("#stop").click();
   const count = requests.length;
@@ -550,8 +545,9 @@ test("Unmute returns to the last audible volume, also on the next page", async (
   await expect(audio).toHaveJSProperty("muted", false);
   await expect.poll(level).toBeCloseTo(0.3);
   await page.locator("#volume").fill("0");
-  await page.getByRole("link", { name: station.name, exact: true }).first().click();
-  await expect(page).toHaveURL(/\/stations\//);
+  // Load the page of the station, so that nothing but the stored volume remains.
+  const link = page.getByRole("link", { name: station.name, exact: true }).first();
+  await page.goto((await link.getAttribute("href")) ?? "");
   await play.click();
   await expect(audio).toHaveJSProperty("muted", true);
   await page.locator("#mute").click();

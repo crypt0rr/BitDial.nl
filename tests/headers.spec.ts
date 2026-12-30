@@ -25,7 +25,7 @@ test("Workers serves the directory with restrictive browser policies", async ({ 
   }
   // The player reads streams itself and hands the audio to the browser as a blob.
   expect(policy).toContain("media-src https: blob:");
-  expect(policy).toContain("connect-src https:");
+  expect(policy).toContain("connect-src 'self' https:");
   await expect(
     page.locator("style, [style], script:not([src]):not([type='application/ld+json'])"),
   ).toHaveCount(0);
