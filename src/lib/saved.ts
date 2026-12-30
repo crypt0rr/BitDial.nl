@@ -8,15 +8,24 @@ const stars = Array.from(document.querySelectorAll("article"), (el) => ({
   id: el.dataset.id ?? "",
   star: get(".save", el),
 }));
+// The star in the player belongs to the station that plays.
+const playing = { id: "", star: get("#keep") };
 const shown = () => Array.from(document.querySelectorAll<HTMLElement>("article:not([hidden])"));
 const shownIds = () => shown().map((el) => el.dataset.id ?? "");
 
+function showStar({ id, star }: typeof playing) {
+  const on = saved.includes(id);
+  star.setAttribute("aria-pressed", String(on));
+  star.title = on ? "Remove from My stations" : "Save to My stations";
+}
+/** Shows in the player whether this station is saved. */
+export function showSaved(id: string, name: string) {
+  playing.id = id;
+  playing.star.setAttribute("aria-label", `Save ${name}`);
+  showStar(playing);
+}
 function show() {
-  for (const { id, star } of stars) {
-    const on = saved.includes(id);
-    star.setAttribute("aria-pressed", String(on));
-    star.title = on ? "Remove from My stations" : "Save to My stations";
-  }
+  for (const entry of [...stars, playing]) showStar(entry);
   // browser.ts is a separate file on the home page and filters the list.
   document.dispatchEvent(new CustomEvent("saved", { detail: saved }));
 }
@@ -40,8 +49,9 @@ function save(ids: string[], message: string) {
   }
 }
 
-for (const { id, star } of stars)
-  star.onclick = () => {
+for (const entry of [...stars, playing])
+  entry.star.onclick = () => {
+    const { id, star } = entry;
     const rows = shown();
     const index = rows.findIndex((el) => el.contains(star));
     if (!saved.includes(id)) return save([...saved, id], "Saved to My stations");

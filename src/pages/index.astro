@@ -7,6 +7,7 @@ import {
   ArrowDownAZ,
   ArrowUpRight,
   LinkHorizontal,
+  Shuffle,
   Star,
 } from "@lucide/astro";
 import Layout from "../components/Layout.astro";
@@ -65,6 +66,9 @@ const choices = presets.map((p) => ({ ...p, count: rows.filter((r) => p.matches(
           />
           <kbd>/</kbd>
         </label>
+        <button class="button js" id="surprise" disabled title="Play a random station from this list">
+          <Shuffle size={17} /> Surprise me
+        </button>
         <button class="button js" id="filters" aria-controls="options" aria-expanded="false">
           <SlidersHorizontal size={17} /> Filters <span hidden id="badge"></span>
         </button>
