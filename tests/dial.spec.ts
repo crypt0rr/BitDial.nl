@@ -247,13 +247,15 @@ test("Surprise me plays every station of the list once before it repeats one", a
   await expect(page.locator("#toast")).toHaveText("No other station in this list plays in the browser.");
 });
 
-test("station pages have a star in the player, but no list to turn through", async ({ page }) => {
+test("a visit that starts on a station page has a star in the player, but no list to turn through", async ({
+  page,
+}) => {
   await recordKeys(page);
   await serve(page);
   const [{ station }] = playable;
   await page.goto("/");
-  await page.getByRole("link", { name: station.name, exact: true }).first().click();
-  await expect(page).toHaveURL(/\/stations\//);
+  const link = page.getByRole("link", { name: station.name, exact: true }).first();
+  await page.goto((await link.getAttribute("href")) ?? "");
   await page.locator(".listen").first().click();
   await expect(state(page)).toContainText("Live");
   await expect(page.locator("#next")).toBeHidden();

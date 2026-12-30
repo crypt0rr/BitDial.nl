@@ -1,7 +1,9 @@
 import { fold } from "./text.ts";
 
+// The list stays in memory while a station page is open.
+const main = document.querySelector("main") as HTMLElement;
 // Importing this from page.ts would create a shared chunk and an extra round trip before search works.
-function get<T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = document): T {
+function get<T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = main): T {
   const element = root.querySelector<T>(selector);
   if (!element) throw new Error(`Missing ${selector}`);
   return element;
@@ -13,7 +15,7 @@ const options = get("#options");
 const filters = get("#filters");
 const apply = get("#apply");
 const boxes = Array.from(options.querySelectorAll("input"));
-const presets = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-preset]"));
+const presets = Array.from(main.querySelectorAll<HTMLButtonElement>("[data-preset]"));
 const list = get("#rows");
 const rows = Array.from(list.querySelectorAll("article"), (el) => {
   const {
@@ -109,7 +111,8 @@ function update(historyMode: "push" | "replace" | "none" = "push") {
   apply.textContent = count ? `Show ${countText}` : "Close filters";
   // Last, because Safari throws after 100 address changes in 10 seconds.
   if (historyMode !== "none") {
-    const url = location.pathname + (params.size ? `?${params}` : "");
+    // The address is that of the next page while that page loads.
+    const url = `/${params.size ? `?${params}` : ""}`;
     if (url !== location.pathname + location.search)
       history[historyMode === "replace" ? "replaceState" : "pushState"](null, "", url);
   }
@@ -152,7 +155,7 @@ function clear(event: Event) {
   // The button inside the panel stays in place. Focusing the search box would open a phone's keyboard.
   if (!options.contains(event.currentTarget as Node)) filters.focus();
 }
-for (const button of document.querySelectorAll(".clear")) button.addEventListener("click", clear);
+for (const button of main.querySelectorAll(".clear")) button.addEventListener("click", clear);
 for (const button of presets)
   button.onclick = () => {
     preset = button.dataset.preset ?? "all";
@@ -170,17 +173,20 @@ apply.onclick = () => {
 };
 query.oninput = () => update("replace");
 sort.onchange = options.onchange = () => update();
-window.onpopstate = readURL;
+window.onpopstate = () => {
+  if (location.pathname === "/") readURL();
+};
 document.addEventListener("saved", (event) => {
   saved = (event as CustomEvent<string[]>).detail;
   loaded = true;
   update("none");
 });
 readURL();
+document.dispatchEvent(new Event("directory"));
 query.disabled = false;
 sort.disabled = false;
 
-const dialog = get<HTMLDialogElement>("dialog");
+const dialog = get<HTMLDialogElement>("dialog", document);
 
 const download = get<HTMLDetailsElement>(".download");
 document.addEventListener("click", (event) => {
@@ -188,7 +194,7 @@ document.addEventListener("click", (event) => {
     download.open = false;
 });
 document.addEventListener("keydown", (event) => {
-  if (dialog.open) return;
+  if (dialog.open || !main.isConnected) return;
   if (event.key === "/" && event.target !== query && !event.ctrlKey && !event.metaKey) {
     event.preventDefault();
     query.focus();

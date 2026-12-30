@@ -1,15 +1,13 @@
 import { get, notify } from "./page.ts";
+import { onPage } from "./pages.ts";
 import { playlistText } from "./playlist.ts";
 
 // Saved stations stay in this browser. Stream IDs do not change when a broadcaster moves to another address.
 const key = "stations";
 let saved: string[] = [];
-const stars = Array.from(document.querySelectorAll("article"), (el) => ({
-  id: el.dataset.id ?? "",
-  star: get(".save", el),
-}));
 // The star in the player belongs to the station that plays.
 const playing = { id: "", star: get("#keep") };
+const stars = [playing];
 const shown = () => Array.from(document.querySelectorAll<HTMLElement>("article:not([hidden])"));
 const shownIds = () => shown().map((el) => el.dataset.id ?? "");
 
@@ -25,7 +23,7 @@ export function showSaved(id: string, name: string) {
   showStar(playing);
 }
 function show() {
-  for (const entry of [...stars, playing]) showStar(entry);
+  for (const entry of stars) showStar(entry);
   // browser.ts is a separate file on the home page and filters the list.
   document.dispatchEvent(new CustomEvent("saved", { detail: saved }));
 }
@@ -49,7 +47,7 @@ function save(ids: string[], message: string) {
   }
 }
 
-for (const entry of [...stars, playing])
+function addStar(entry: typeof playing) {
   entry.star.onclick = () => {
     const { id, star } = entry;
     const rows = shown();
@@ -64,9 +62,21 @@ for (const entry of [...stars, playing])
     const next = rows[index + 1] ?? rows[index - 1];
     (next ? get(".save", next) : get("[data-preset=mine]")).focus();
   };
+}
+addStar(playing);
+onPage((main) => {
+  for (const el of main.querySelectorAll("article")) {
+    const entry = { id: el.dataset.id ?? "", star: get(".save", el) };
+    stars.push(entry);
+    addStar(entry);
+    showStar(entry);
+  }
+  if (main.querySelector("#selection")) addActions(main);
+});
 
-if (document.querySelector("#selection")) {
-  get("#download-shown").onclick = () => {
+/** The buttons above the list on the home page. */
+function addActions(main: HTMLElement) {
+  get("#download-shown", main).onclick = () => {
     const mine = new URLSearchParams(location.search).get("preset") === "mine";
     const text = playlistText(
       shown().map((el) => ({ title: el.dataset.title ?? "", url: get("code", el).textContent ?? "" })),
@@ -77,7 +87,7 @@ if (document.querySelector("#selection")) {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   };
-  get("#copy-link").onclick = async () => {
+  get("#copy-link", main).onclick = async () => {
     const link = new URL(location.href);
     link.hash = "";
     // Everybody has other saved stations, so name them. IDs have no dots, and a dot needs no encoding.
@@ -93,12 +103,12 @@ if (document.querySelector("#selection")) {
       notify("Copy the address of this page to share it.");
     }
   };
-  get("#save-shown").onclick = () => {
+  get("#save-shown", main).onclick = () => {
     const added = shownIds().filter((id) => !saved.includes(id));
     save([...saved, ...added], `Saved ${added.length} ${added.length === 1 ? "station" : "stations"}`);
     get("[data-preset=mine]").focus();
   };
-  get("#forget").onclick = () => {
+  get("#forget", main).onclick = () => {
     save(
       saved.filter((id) => stars.some((other) => other.id === id)),
       "Removed from My stations",
@@ -108,6 +118,7 @@ if (document.querySelector("#selection")) {
 }
 
 read();
+document.addEventListener("directory", show);
 window.addEventListener("storage", (event) => {
   // The key is null when a visitor clears all data of the site.
   if (event.key === key || event.key === null) read();

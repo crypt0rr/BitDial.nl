@@ -49,7 +49,7 @@ const entity = {
     </a>
     <div class="hero">
       <img class="signal" src="/signal.svg" alt="" />
-      <h1>{name}</h1>
+      <h1 tabindex="-1">{name}</h1>
       <p>{[network, station.country && country, ...genres].filter(Boolean).join(" · ")}</p>
     </div>
     <div class="list">

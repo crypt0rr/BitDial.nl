@@ -1,5 +1,6 @@
 import { canRead, readStream } from "./live.ts";
 import { get, notify } from "./page.ts";
+import { articles, load, onPage } from "./pages.ts";
 import { showSaved } from "./saved.ts";
 
 const theme = get("#theme");
@@ -35,7 +36,10 @@ theme.onclick = () => {
     /* Keep the current tab usable. */
   }
 };
-for (const el of document.querySelectorAll("article")) {
+onPage((main) => {
+  for (const el of main.querySelectorAll("article")) addCopy(el);
+});
+function addCopy(el: HTMLElement) {
   const code = get("code", el),
     copy = get(".copy", el);
   copy.onclick = async () => {
@@ -65,7 +69,7 @@ const state = get("#playing-state");
 const track = get("#playing-track");
 type Station = {
   audio: HTMLAudioElement;
-  button: HTMLButtonElement;
+  id: string;
   name: string;
   title: string;
   reading?: AbortController;
@@ -77,7 +81,9 @@ let active: Station | undefined;
 // Plays on until the station that the listener chose after it has sound.
 let leaving: Station | undefined;
 // The station shown in the player, including one that is blocked or has failed.
-let current: HTMLButtonElement | undefined;
+let current: HTMLElement | undefined;
+/** The buttons of one stream, which can be on several pages. */
+const buttons = (id?: string) => articles(id).map((el) => get<HTMLButtonElement>(".listen", el));
 
 function showControls(mode: "playing" | "resumable" | "failed") {
   stopButton.hidden = mute.hidden = volume.hidden = mode !== "playing";
@@ -98,10 +104,12 @@ function showTrack(station: string, name = "") {
     );
 }
 
-function mark({ button, name }: Station, playing: boolean) {
-  button.classList.toggle("playing", playing);
-  button.setAttribute("aria-label", `${playing ? "Stop" : "Play"} ${name}`);
-  button.title = playing ? "Stop playback" : "Play in browser";
+function mark({ id, name }: Station, playing: boolean) {
+  for (const button of buttons(id)) {
+    button.classList.toggle("playing", playing);
+    button.setAttribute("aria-label", `${playing ? "Stop" : "Play"} ${name}`);
+    button.title = playing ? "Stop playback" : "Play in browser";
+  }
 }
 function close({ audio, reading }: Station) {
   reading?.abort();
@@ -139,20 +147,20 @@ function hidePlayer() {
   player.hidden = true;
 }
 function closePlayer() {
-  const button = current;
+  const button = buttons(current?.dataset.id).find((el) => el.offsetParent);
   hidePlayer();
-  // Filters can hide the station that is playing. Keep the focus in the directory either way.
-  const target = button?.offsetParent ? button : document.querySelector<HTMLElement>("#filters");
-  target?.focus({ preventScroll: true });
+  // Filters can hide the station that is playing, and another page can be open. Keep the focus in the page.
+  const target = button ?? document.querySelector<HTMLElement>("#filters") ?? get("h1");
+  target.focus({ preventScroll: true });
 }
 stopButton.onclick = dismiss.onclick = closePlayer;
 resume.onclick = () => {
-  current?.click();
+  if (current) tune(current);
   stopButton.focus();
 };
 function savePlayer() {
   // Firefox aborts the stream before pagehide, so the audio may already be gone.
-  const id = current?.closest("article")?.dataset.id;
+  const id = current?.dataset.id;
   const muted = mute.getAttribute("aria-pressed") === "true";
   try {
     sessionStorage.setItem("player", JSON.stringify({ id, volume: volume.value, muted, audible }));
@@ -198,30 +206,29 @@ type Pick = () => HTMLElement | undefined;
  * follows when this one does not start, for as long as `audios` lasts.
  */
 function tune(el: HTMLElement, pick?: Pick, audios = [new Audio()]) {
-  const button = get<HTMLButtonElement>(".listen", el);
-  if (leaving?.button === button && goBack()) return;
+  const { id = "", name = "" } = el.dataset;
+  if (leaving?.id === id && goBack()) return;
   window.clearTimeout(bufferingTimer);
   if (active) {
     mark(active, false);
     if (!leaving && active.audio.currentTime && !active.audio.paused) leaving = active;
     else close(active);
   }
-  const name = el.dataset.name ?? "";
   const url = get("code", el).textContent ?? "";
   const audio = audios.shift() ?? new Audio();
-  const station: Station = { audio, button, name, title: "", show };
+  const station: Station = { audio, id, name, title: "", show };
   active = station;
   player.append(audio);
   setVolume(mute.getAttribute("aria-pressed") === "true");
 
   function show() {
-    current = button;
+    current = el;
     mark(station, true);
     player.hidden = false;
     showControls("playing");
     get("#playing-name").textContent = name;
     showTrack(name, station.title);
-    showSaved(el.dataset.id ?? "", name);
+    showSaved(id, name);
     waitForAudio();
     live();
   }
@@ -341,18 +348,24 @@ function tune(el: HTMLElement, pick?: Pick, audios = [new Audio()]) {
   else start();
 }
 
-for (const button of document.querySelectorAll<HTMLButtonElement>(".listen")) {
-  button.onclick = () => {
-    if (active?.button === button) closePlayer();
-    else tune(button.closest("article") as HTMLElement);
-  };
-  button.disabled = false;
-}
+onPage((main) => {
+  for (const el of main.querySelectorAll<HTMLElement>("article:has(.listen)")) {
+    const button = get<HTMLButtonElement>(".listen", el);
+    button.onclick = () => {
+      if (active?.id === el.dataset.id) closePlayer();
+      else tune(el);
+    };
+    button.disabled = false;
+  }
+  // This station can also be on the new page.
+  if (active) mark(active, true);
+  if (main.querySelector("#surprise")) addDial(main);
+});
 
-// The home page has a list to turn through. It follows the filters, the sorting and My stations.
-const surprise = document.querySelector<HTMLButtonElement>("#surprise");
-if (surprise) {
-  const playable = () => Array.from(document.querySelectorAll<HTMLElement>("#rows article:has(.listen)"));
+/** The home page has a list to turn through. It follows the filters, the sorting and My stations. */
+function addDial(main: HTMLElement) {
+  const surprise = get<HTMLButtonElement>("#surprise", main);
+  const playable = () => Array.from(main.querySelectorAll<HTMLElement>("#rows article:has(.listen)"));
   const turn = (pick: Pick) => {
     const el = pick();
     if (!el) return notify("No other station in this list plays in the browser.");
@@ -364,7 +377,7 @@ if (surprise) {
   };
   const step = (by: 1 | -1) => () => {
     const rows = playable();
-    const from = rows.findIndex((el) => el.contains(current ?? null));
+    const from = rows.findIndex((el) => el.dataset.id === current?.dataset.id);
     for (let i = 1; i < rows.length; i++) {
       const el = rows.at((from + by * i) % rows.length);
       if (!el || el.hidden) continue;
@@ -374,8 +387,8 @@ if (surprise) {
   };
   const heard = new Set<HTMLElement>();
   const random = () => {
-    const tuned = [active, leaving].map((station) => station?.button.closest("article"));
-    const rows = playable().filter((el) => !el.hidden && !tuned.includes(el));
+    const tuned = [active?.id, leaving?.id];
+    const rows = playable().filter((el) => !el.hidden && !tuned.includes(el.dataset.id));
     if (rows.every((el) => heard.has(el))) heard.clear();
     const fresh = rows.filter((el) => !heard.has(el));
     const el = fresh[Math.floor(Math.random() * fresh.length)];
@@ -408,9 +421,17 @@ function readPlayer(): string | undefined {
     /* Start with a closed player. */
   }
 }
+async function resumeAfterReload(id: string) {
+  // The page can be of another station. The home page has them all.
+  if (!articles(id).length) await load("/");
+  const [el] = articles(id);
+  if (el && !current) tune(el);
+}
 const id = readPlayer();
-const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-if (id && navigation?.type === "reload")
-  document.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] .listen`)?.click();
+const [visit] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+if (id && visit?.type === "reload")
+  resumeAfterReload(id).catch(() => {
+    /* The listener can press Play again. */
+  });
 
 get("#help").onclick = () => get<HTMLDialogElement>("dialog").showModal();
