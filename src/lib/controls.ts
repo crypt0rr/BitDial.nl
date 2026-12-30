@@ -62,6 +62,7 @@ const dismiss = get("#dismiss");
 const mute = get("#mute");
 const volume = get<HTMLInputElement>("#volume");
 const state = get("#playing-state");
+const track = get("#playing-track");
 let bufferingTimer: number;
 let active:
   | { audio: HTMLAudioElement; button: HTMLButtonElement; name: string; reading?: AbortController }
@@ -73,6 +74,19 @@ function showControls(mode: "playing" | "resumable" | "failed") {
   stopButton.hidden = mute.hidden = volume.hidden = mode !== "playing";
   resume.hidden = mode !== "resumable";
   dismiss.hidden = mode === "playing";
+}
+
+/** Shows what the station plays, or only the station when that is unknown. */
+function showTrack(station: string, name = "") {
+  // Some stations send their own name as the title, or a text that they never filled in.
+  if (station.toLowerCase().startsWith(name.toLowerCase()) || /^now playing info/i.test(name)) name = "";
+  track.textContent = track.title = name;
+  track.hidden = !name;
+  // Lock screens and media keys otherwise show the page title.
+  if ("mediaSession" in navigator)
+    navigator.mediaSession.metadata = new MediaMetadata(
+      name ? { title: name, artist: station } : { title: station },
+    );
 }
 
 function disconnect() {
@@ -88,6 +102,7 @@ function disconnect() {
   audio.removeAttribute("src");
   audio.load();
   audio.remove();
+  showTrack(name);
 }
 
 function hidePlayer() {
@@ -160,8 +175,7 @@ for (const el of document.querySelectorAll("article")) {
     player.hidden = false;
     showControls("playing");
     get("#playing-name").textContent = name;
-    // Lock screens and media keys otherwise show the page title.
-    if ("mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: name });
+    showTrack(name);
     button.classList.add("playing");
     button.setAttribute("aria-label", `Stop ${name}`);
     button.title = "Stop playback";
@@ -254,7 +268,7 @@ for (const el of document.querySelectorAll("article")) {
     if (canRead(audio)) {
       const reading = new AbortController();
       active.reading = reading;
-      readStream(audio, url, reading.signal).catch(() => {
+      readStream(audio, url, reading.signal, (title) => showTrack(name, title)).catch(() => {
         if (!reading.signal.aborted) fail();
       });
     } else audio.src = url;

@@ -130,6 +130,8 @@ const graph = {
       <button id="dismiss" aria-label="Close player" hidden>
         <X size={20} />
       </button>
+      {/* Not a status, or screen readers announce every new track over the music. */}
+      <p id="playing-track" hidden></p>
     </section>
     <div id="toast" role="status"></div>
     <dialog aria-labelledby="help-title">

@@ -6,6 +6,15 @@ const track = await readFile("tests/fixtures/silence.ogg");
 /** The same audio as another Ogg stream. */
 const nextTrack = Buffer.from(track);
 for (let page = 0; page >= 0; page = nextTrack.indexOf("OggS", page + 1)) nextTrack[page + 14]++;
+/** The same audio with these tags, which are in the second page. The player does not verify checksums. */
+function tagged(data: Buffer, ...tags: string[]) {
+  const number = (value: number) => Buffer.from(Uint32Array.of(value).buffer);
+  const text = (value: string) => [number(Buffer.byteLength(value)), Buffer.from(value)];
+  const block = Buffer.concat([number(0x84), ...text("test"), number(tags.length), ...tags.flatMap(text)]);
+  const second = data.indexOf("OggS", 1);
+  const page = Buffer.from([...data.subarray(second, second + 26), 1, block.length, ...block]);
+  return Buffer.concat([data.subarray(0, second), page, data.subarray(data.indexOf("OggS", second + 1))]);
+}
 type Answer = { body: Buffer; headers?: Record<string, string> } | "refuse" | "wait";
 
 /** Answers every broadcaster and returns the requests. Playwright lets the page read a reply without headers. */
@@ -55,6 +64,47 @@ test("playback continues when the next track starts a new Ogg stream", async ({ 
   await faster(page);
   await expect.poll(() => position(page), { timeout: 20_000 }).toBeGreaterThan(22);
   await expect(state(page)).toContainText("Live");
+});
+
+test("the artist and title change when the listener hears the next track", async ({ page }) => {
+  await withoutOgg(page);
+  const first = tagged(track, "ARTIST=Sigur Rós", "TITLE=<b>Hoppípolla</b>");
+  const second = tagged(nextTrack, "title=Elton John - Your Song");
+  await serve(page, (request) => (request === 1 ? { body: Buffer.concat([first, second]) } : "wait"));
+  await page.goto("/");
+  await play(page);
+  const name = (await page.locator("#playing-name").textContent()) ?? "";
+  const shown = page.locator("#playing-track");
+  await expect(shown).toHaveText("Sigur Rós - <b>Hoppípolla</b>");
+  // The next track has arrived, but plays later.
+  await expect.poll(() => audio(page).evaluate((el: HTMLAudioElement) => el.buffered.end(0))).toBeCloseTo(40);
+  await expect(shown).toHaveText("Sigur Rós - <b>Hoppípolla</b>");
+  const metadata = () =>
+    page.evaluate(() => [navigator.mediaSession.metadata?.title, navigator.mediaSession.metadata?.artist]);
+  expect(await metadata()).toEqual(["Sigur Rós - <b>Hoppípolla</b>", name]);
+  await faster(page);
+  await expect(shown).toHaveText("Elton John - Your Song", { timeout: 20_000 });
+  expect(await position(page)).toBeGreaterThanOrEqual(20);
+  expect(await metadata()).toEqual(["Elton John - Your Song", name]);
+  // The next station starts without the title of this one.
+  await page.locator(".listen").nth(1).click();
+  await expect(shown).toBeHidden();
+  expect(await metadata()).toEqual([await page.locator("#playing-name").textContent(), ""]);
+});
+
+test("the name of the station and placeholders are not shown as a title", async ({ page }) => {
+  await withoutOgg(page);
+  await page.goto("/");
+  const name = await page.locator("article:has(.listen)").first().getAttribute("data-name");
+  let title = "";
+  await serve(page, () => ({ body: tagged(track, `TITLE=${title}`) }));
+  for (const [i, text] of [name?.toUpperCase() ?? "", "Now Playing info goes here"].entries()) {
+    title = text;
+    await page.locator(".listen").nth(i).click();
+    await expect(state(page)).toContainText("Live");
+    await expect.poll(() => position(page)).toBeGreaterThan(0.5);
+    await expect(page.locator("#playing-track")).toBeHidden();
+  }
 });
 
 test("a new connection replaces one that ended and skips the audio that is already there", async ({
